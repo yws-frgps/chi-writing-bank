@@ -419,7 +419,6 @@
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload)
           });
-
 if (!response.ok) {
             const errData = await response.json().catch(() => ({}));
             if ((response.status === 429 || response.status >= 500) && attempt < maxRetries) {
@@ -427,7 +426,10 @@ if (!response.ok) {
               delay *= 2;
               continue;
             }
-            throw new Error(errData.error || `伺服器回應錯誤 (${response.status})`);
+            const errMsg = typeof errData.error === 'string'
+              ? errData.error
+              : JSON.stringify(errData.error || errData || `HTTP ${response.status}`);
+            throw new Error(errMsg);
           }
 
           const result = await response.json();
