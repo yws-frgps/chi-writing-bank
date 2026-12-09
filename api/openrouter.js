@@ -15,6 +15,47 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: '未讀取到 OPENROUTER_API_KEY 環境變數' });
   }
 
+  // 修復開源模型輸出 JSON 時在字串內部直接換行（Bad control character）的問題
+  const sanitizeJsonString = (str) => {
+    let cleaned = str.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/\s*```$/i, '').trim();
+    const firstBrace = cleaned.indexOf('{');
+    const lastBrace = cleaned.lastIndexOf('}');
+    if (firstBrace !== -1 && lastBrace > firstBrace) {
+      cleaned = cleaned.slice(firstBrace, lastBrace + 1);
+    }
+
+    let result = '';
+    let inString = false;
+    let escaped = false;
+
+    for (let i = 0; i < cleaned.length; i++) {
+      const ch = cleaned[i];
+      if (escaped) {
+        result += ch;
+        escaped = false;
+        continue;
+      }
+      if (ch === '\\') {
+        result += ch;
+        escaped = true;
+        continue;
+      }
+      if (ch === '"') {
+        inString = !inString;
+        result += ch;
+        continue;
+      }
+      if (inString) {
+        if (ch === '\n') { result += '\\n'; continue; }
+        if (ch === '\r') { continue; }
+        if (ch === '\t') { result += '\\t'; continue; }
+        if (ch.charCodeAt(0) < 32) { continue; }
+      }
+      result += ch;
+    }
+    return result;
+  };
+
   try {
     const { contents, systemInstruction, generationConfig } = req.body || {};
     const messages = [];
@@ -39,8 +80,9 @@ export default async function handler(req, res) {
       }
     }
 
+    const expectJson = Boolean(generationConfig?.responseSchema || generationConfig?.responseMimeType === 'application/json');
     if (generationConfig?.responseSchema) {
-      const schemaHint = `\n\n【輸出格式要求】請直接輸出純淨的 JSON 物件（不要加 \`\`\`json 標記），並符合此結構：\n${JSON.stringify(generationConfig.responseSchema)}`;
+      const schemaHint = `\n\n【輸出格式要求】請直接輸出合法的純淨 JSON 物件（不要加 \`\`\`json 標記，字串內的換行請務必寫成 \\n），並符合此結構：\n${JSON.stringify(generationConfig.responseSchema)}`;
       if (userContentArray.length > 0 && userContentArray[0].type === 'text') {
         userContentArray[0].text += schemaHint;
       } else {
@@ -55,7 +97,6 @@ export default async function handler(req, res) {
         : userContentArray
     });
 
-    // 支援看圖（Vision）且不經香港封鎖節點的免費模型清單，依序自動備援
     const candidateModels = [
       'qwen/qwen2.5-vl-72b-instruct:free',
       'qwen/qwen2.5-vl-32b-instruct:free',
@@ -70,18 +111,18 @@ export default async function handler(req, res) {
     let replyText = '';
 
     for (const modelId of candidateModels) {
-      const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+      const response = await fetch('[https://openrouter.ai/api/v1/chat/completions](https://openrouter.ai/api/v1/chat/completions)', {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${apiKey}`,
-          'HTTP-Referer': req.headers.origin || 'https://chi-writing-bank.vercel.app',
+          'HTTP-Referer': req.headers.origin || '[https://chi-writing-bank.vercel.app](https://chi-writing-bank.vercel.app)',
           'X-Title': 'HK Chinese Writing Bank',
           'Content-Type': 'application/json'
         },
         body: JSON.stringify({
           model: modelId,
           messages,
-          temperature: 0.3
+          temperature: 0.2
         })
       });
 
@@ -94,7 +135,6 @@ export default async function handler(req, res) {
         } catch (e) {
           lastErr = rawText.slice(0, 150);
         }
-        // 若遇 429 擁擠或 404/503 模型暫時不可用，自動切換下一個免費模型
         if ([429, 404, 502, 503].includes(response.status)) {
           continue;
         }
@@ -102,9 +142,23 @@ export default async function handler(req, res) {
       }
 
       const data = JSON.parse(rawText);
-      replyText = data?.choices?.[0]?.message?.content || '';
-      replyText = replyText.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/\s*```$/i, '').trim();
-      if (replyText) break;
+      let candidateReply = data?.choices?.[0]?.message?.content || '';
+      if (!candidateReply.trim()) continue;
+
+      if (expectJson) {
+        const sanitized = sanitizeJsonString(candidateReply);
+        try {
+          JSON.parse(sanitized);
+          replyText = sanitized;
+          break;
+        } catch (e) {
+          lastErr = `模型回傳 JSON 格式異常: ${e.message}`;
+          continue;
+        }
+      } else {
+        replyText = candidateReply.trim();
+        break;
+      }
     }
 
     if (!replyText) {
