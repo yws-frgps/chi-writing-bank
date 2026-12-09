@@ -407,11 +407,10 @@
     // ==========================================
     // 5. Gemini API 呼叫與圖片壓縮輔助函數
     // ==========================================
-    const callGeminiAPI = async (payload, maxRetries = 4) => {
-      const apiKey = "";
-      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+const callGeminiAPI = async (payload, maxRetries = 3) => {
+      const apiUrl = '/api/openrouter';
 
-      let delay = 1000;
+      let delay = 1200;
       for (let attempt = 0; attempt <= maxRetries; attempt++) {
         try {
           const response = await fetch(apiUrl, {
@@ -419,7 +418,8 @@
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload)
           });
-if (!response.ok) {
+
+          if (!response.ok) {
             const errData = await response.json().catch(() => ({}));
             if ((response.status === 429 || response.status >= 500) && attempt < maxRetries) {
               await new Promise((r) => setTimeout(r, delay));
@@ -433,7 +433,7 @@ if (!response.ok) {
           }
 
           const result = await response.json();
-          const text = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+          const text = result?.text;
           if (!text) {
             throw new Error('未能取得小老師分析內容，請再試一次。');
           }
