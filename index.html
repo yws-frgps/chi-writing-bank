@@ -1,0 +1,3121 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>中文佳作賞析及寫作素材庫</title>
+  <!-- 載入 Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 載入香港繁體中文適用字型 -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Noto Sans TC', 'PingFang HK', 'Microsoft JhengHei', sans-serif;
+      background-color: #FAF8F5;
+      color: #0F172A;
+      -webkit-tap-highlight-color: transparent;
+      overflow-x: hidden;
+    }
+
+    /* 慶祝彩紙動畫 */
+    @keyframes confettiDrop {
+      0% { transform: translateY(-20px) rotate(0deg) scale(0.8); opacity: 1; }
+      70% { opacity: 1; }
+      100% { transform: translateY(340px) rotate(360deg) scale(1.1); opacity: 0; }
+    }
+    .animate-confetti {
+      animation: confettiDrop 1.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* 柔和捲軸（適合 iPad 及 Google 協作平台內嵌框） */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #F5F2EB;
+      border-radius: 8px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #CBD5E1;
+      border-radius: 8px;
+    }
+
+    /* 列印專用樣式 */
+    @media print {
+      body {
+        background-color: #FFFFFF !important;
+        color: #000000 !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+      .print-only {
+        display: block !important;
+      }
+      .print-card {
+        break-inside: avoid;
+        page-break-inside: avoid;
+        border: 1px solid #94A3B8 !important;
+        background: #FFFFFF !important;
+        box-shadow: none !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen selection:bg-amber-200">
+
+  <!-- 應用程式根容器 -->
+  <div id="app-root" class="min-h-screen flex flex-col">
+    <!-- 頂部導航列 -->
+    <header id="header-bar" class="no-print sticky top-0 z-30 bg-indigo-950 text-white shadow-md border-b-4 border-amber-400"></header>
+
+    <!-- 主內容區 -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-5">
+      <!-- 全域提示訊息區 -->
+      <div id="global-alert-container" class="no-print"></div>
+
+      <!-- 分頁一：輸入／拍攝佳作 -->
+      <section id="tab-input" class="no-print space-y-5"></section>
+
+      <!-- 分頁二：佳作賞析闖關 -->
+      <section id="tab-analyze" class="no-print space-y-5 hidden"></section>
+
+      <!-- 分頁三：我的寫作素材庫 -->
+      <section id="tab-bank" class="space-y-5 hidden"></section>
+    </main>
+
+    <!-- 彈出視窗容器 -->
+    <div id="modal-container" class="no-print"></div>
+  </div>
+
+  <!-- 隱藏的圖片與備份檔輸入元素 -->
+  <input id="camera-file-input" type="file" accept="image/*" capture="environment" class="hidden" />
+  <input id="album-file-input" type="file" accept="image/*" multiple class="hidden" />
+  <input id="backup-file-input" type="file" accept=".json,application/json" class="hidden" />
+
+  <!-- 主程式邏輯 (Firebase 雲端同步 + Gemini 賞析與驗證) -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import {
+      getAuth,
+      signInAnonymously,
+      signInWithCustomToken,
+      onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import {
+      getFirestore,
+      doc,
+      getDoc,
+      setDoc,
+      deleteDoc,
+      onSnapshot,
+      collection
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // ==========================================
+    // 1. Firebase 初始化與全域設定
+    // ==========================================
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'hk-primary-chinese-writing-app';
+    const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+
+    let app = null;
+    let auth = null;
+    let db = null;
+
+    if (firebaseConfig) {
+      try {
+        app = initializeApp(firebaseConfig);
+        auth = getAuth(app);
+        db = getFirestore(app);
+      } catch (e) {
+        console.error('雲端資料庫初始化失敗:', e);
+      }
+    }
+
+    // ==========================================
+    // 2. 分類色彩配置與預設校本設定
+    // ==========================================
+    const CATEGORY_CONFIG = {
+      '四字詞語': {
+        badgeBg: 'bg-amber-500',
+        highlight: 'bg-amber-200/80 border-b-2 border-amber-500 text-amber-950',
+        highlightActive: 'bg-amber-300 ring-2 ring-amber-600 font-bold',
+        lightCard: 'bg-amber-50/75 border-amber-200'
+      },
+      '修辭手法': {
+        badgeBg: 'bg-rose-500',
+        highlight: 'bg-rose-200/75 border-b-2 border-rose-500 text-rose-950',
+        highlightActive: 'bg-rose-300 ring-2 ring-rose-600 font-bold',
+        lightCard: 'bg-rose-50/75 border-rose-200'
+      },
+      '描寫手法': {
+        badgeBg: 'bg-emerald-600',
+        highlight: 'bg-emerald-200/75 border-b-2 border-emerald-600 text-emerald-950',
+        highlightActive: 'bg-emerald-300 ring-2 ring-emerald-700 font-bold',
+        lightCard: 'bg-emerald-50/75 border-emerald-200'
+      },
+      '說明方法': {
+        badgeBg: 'bg-sky-600',
+        highlight: 'bg-sky-200/75 border-b-2 border-sky-600 text-sky-950',
+        highlightActive: 'bg-sky-300 ring-2 ring-sky-700 font-bold',
+        lightCard: 'bg-sky-50/75 border-sky-200'
+      }
+    };
+
+    const DEFAULT_SETTINGS = {
+      expositoryStyle: 'xx說明', // 'xx說明' 或 '三字式'
+      actionStyle: '行動描寫',   // '行動描寫' 或 '動作描寫'
+      demeanorStyle: '獨立神態', // '獨立神態' 或 '歸入外貌'
+      metaphorStyle: '按年級細分' // '按年級細分' 或 '全細分'
+    };
+
+    // ==========================================
+    // 3. 應用程式狀態 (State)
+    // ==========================================
+    const state = {
+      activeTab: 'input', // 'input' | 'analyze' | 'bank'
+      user: null,
+      authReady: false,
+
+      // 學生跨裝置檔案登入狀態（讓學生在 Google 協作平台不同平板上存取以前的素材庫）
+      studentProfile: null, // { studentKey: '4A_12', className: '4A', studentNo: '12', displayName: '陳小明' }
+      guestMaterialBank: [],
+      allPublicStudentMaterials: [],
+
+      // 教師校本術語設定
+      settings: { ...DEFAULT_SETTINGS },
+
+      // 全域提示橫幅
+      globalBanner: null, // { type: 'error' | 'success' | 'info', text: string }
+
+      // 步驟一：輸入與拍攝佳作
+      grade: '小四',
+      selectedGenre: '自動辨識',
+      essayTitle: '',
+      essayContent: '',
+      uploadedPhotos: [],
+      isOcrLoading: false,
+      ocrStatusMsg: '',
+      ocrReplacedPrevious: false,
+
+      // 步驟二：佳作賞析
+      isAnalyzing: false,
+      analysisResult: null,
+      categoryFilter: '全部',
+      activePointId: null,
+
+      // 步驟四：素材庫篩選與編輯
+      bankGenreFilter: '全部',
+      bankCategoryFilter: '全部',
+      bankSearchQuery: '',
+      editingNoteId: null,
+      editingNoteText: '',
+      deleteConfirmId: null,
+
+      // 彈出視窗控制: null | 'studentLogin' | 'customAnalysis' | 'quiz' | 'settings'
+      activeModal: null,
+
+      // 學生登入視窗狀態
+      loginForm: {
+        gradeNum: '4',
+        classLetter: 'A',
+        studentNo: '',
+        pin: '',
+        studentName: '',
+        isSubmitting: false,
+        feedbackMsg: '',
+        feedbackType: 'info'
+      },
+
+      // 學生自主新增分析視窗狀態（三步點選，無須填寫理據）
+      customModal: {
+        quote: '',
+        category: '修辭手法',
+        technique: '',
+        isVerifying: false,
+        feedback: null // { status: 'error' | 'incorrect' | 'correct', message: '', hint: '', createdPoint: null }
+      },
+
+      // 選擇題闖關視窗狀態
+      quizModal: null,
+      // { point, mcQuestion, selectedIdx, hasSubmitted, isCorrect, isRegenerating, studentSentence, isSaving, quizError }
+
+      // 教師設定視窗分頁: 'terms' | 'googlesites'
+      settingsTab: 'terms',
+      copiedEmbedNotice: false
+    };
+
+    // 計算目前生效的素材庫清單（若學生已登入班別學號則讀取其跨裝置素材庫，否則讀取目前訪客雲端素材庫）
+    const getActiveMaterialBank = () => {
+      if (state.studentProfile) {
+        return state.allPublicStudentMaterials
+          .filter((m) => m.studentKey === state.studentProfile.studentKey)
+          .sort((a, b) => (b.collectedAt || 0) - (a.collectedAt || 0));
+      }
+      return [...state.guestMaterialBank].sort((a, b) => (b.collectedAt || 0) - (a.collectedAt || 0));
+    };
+
+    // HTML 字元安全轉義
+    const escapeHtml = (str) => {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    };
+
+    // 清理圖片辨識及輸入文字中的字面轉義換行符號（徹底消除 \n\n 字樣，轉為真實分段）
+    const sanitizeEssayText = (rawText) => {
+      if (!rawText || typeof rawText !== 'string') return '';
+      return rawText
+        .replace(/\\r\\n/g, '\n')
+        .replace(/\\n\\n/g, '\n\n')
+        .replace(/\\n/g, '\n')
+        .replace(/\r\n/g, '\n')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim();
+    };
+
+    // ==========================================
+    // 4. 香港小學課程標準規則與術語轉換
+    // ==========================================
+    const buildHKCurriculumPromptRules = (grade, settings) => {
+      const isSenior = grade === '小五' || grade === '小六';
+
+      const expositoryTerms = settings.expositoryStyle === 'xx說明'
+        ? '「舉例說明」、「數字說明」、「比較說明」、「比喻說明」、「分類說明」、「定義說明」、「引用說明」、「描述說明」'
+        : '「舉例子」、「列數字」、「作比較」、「打比方」、「分類別」、「下定義」、「引資料」、「描摹狀貌」';
+
+      const actionTerm = settings.actionStyle === '行動描寫'
+        ? '「行動描寫」（切勿寫動作描寫）'
+        : '「動作描寫」（切勿寫行動描寫）';
+
+      const demeanorRule = settings.demeanorStyle === '獨立神態'
+        ? '人物面部表情與神情請獨立歸類為「神態描寫」，與「外貌描寫」區分開來。'
+        : '人物面部表情與神情請統一歸入「外貌描寫」，不要使用「神態描寫」一詞。';
+
+      const metaphorRule = (settings.metaphorStyle === '全細分' || isSenior)
+        ? '比喻必須細分為「明喻」、「暗喻」或「借喻」（不要只籠統寫「比喻」）。'
+        : '由於學生是小三／小四，所有明喻或暗喻請統一稱為「比喻」（在賞析內可提及喻詞如「像」、「彷彿」），切勿出現借喻。';
+
+      const rhetoricScope = isSenior
+        ? '明喻、暗喻、借喻、擬人、排比、誇張、設問、反問、對偶、對比、反語、襯托、呼告、層遞、引用、疊字、擬聲詞。（嚴格區分「對偶」與「對比」；嚴格區分「設問」自問自答與「反問」問而不答）'
+        : '比喻、擬人、排比、誇張、設問、反問、疊字、擬聲詞。（嚴格符合小三至小四程度；嚴格區分「設問」自問自答與「反問」問而不答）';
+
+      const descriptionScope = isSenior
+        ? `人物描寫（外貌描寫、${actionTerm}、語言描寫、心理描寫${settings.demeanorStyle === '獨立神態' ? '、神態描寫' : ''}）；景物及感官描寫（視覺描寫、聽覺描寫、嗅覺描寫、味覺描寫、觸覺描寫、多感官描寫、動態描寫、靜態描寫、動靜結合、步移法、定點描寫、直接描寫、側面描寫）。`
+        : `人物描寫（外貌描寫、${actionTerm}、語言描寫、心理描寫${settings.demeanorStyle === '獨立神態' ? '、神態描寫' : ''}）；景物及感官描寫（視覺描寫、聽覺描寫、嗅覺描寫、味覺描寫、觸覺描寫、動態描寫、靜態描寫、步移法）。`;
+
+      return `
+【香港小學中國語文科課程標準及校本術語規範（必須100%遵守）】
+1. 語言與字體：必須100%使用地道香港繁體中文及香港小學中文科教學用語（嚴禁出現簡體字、英文詞彙或內地術語）。
+2. 目標學生年級：${grade}（解釋語氣需親切、清晰、適合香港${grade}學生理解）。
+3. 四字詞語：提取文中精妙的四字詞語或成語，technique 填寫該四字詞語本身，並在賞析中清楚解釋詞義及適用語境。
+4. 修辭手法規範：
+   - 適用範圍：${rhetoricScope}
+   - 比喻命名規則：${metaphorRule}
+5. 描寫手法規範：
+   - 適用範圍：${descriptionScope}
+   - 人物動作命名：必須使用${actionTerm}。
+   - 神態處理規則：${demeanorRule}
+6. 說明方法規範：
+   - 必須嚴格採用以下校本命名：${expositoryTerms}。`;
+    };
+
+    const formatTechniqueBySettings = (category, technique, grade, settings) => {
+      if (!technique) return '';
+      let t = technique.trim();
+
+      if (category === '描寫手法') {
+        if (settings.actionStyle === '行動描寫' && t === '動作描寫') t = '行動描寫';
+        if (settings.actionStyle === '動作描寫' && t === '行動描寫') t = '動作描寫';
+        if (settings.demeanorStyle === '歸入外貌' && t === '神態描寫') t = '外貌描寫';
+      }
+
+      if (category === '說明方法') {
+        const mapToXX = {
+          '舉例子': '舉例說明', '列數字': '數字說明', '作比較': '比較說明', '打比方': '比喻說明',
+          '分類別': '分類說明', '下定義': '定義說明', '引資料': '引用說明', '描摹狀貌': '描述說明'
+        };
+        const mapToThree = {
+          '舉例說明': '舉例子', '數字說明': '列數字', '比較說明': '作比較', '比喻說明': '打比方',
+          '分類說明': '分類別', '定義說明': '下定義', '引用說明': '引資料', '描述說明': '描摹狀貌'
+        };
+        if (settings.expositoryStyle === 'xx說明' && mapToXX[t]) t = mapToXX[t];
+        if (settings.expositoryStyle === '三字式' && mapToThree[t]) t = mapToThree[t];
+      }
+
+      if (category === '修辭手法') {
+        const isJunior = grade === '小三' || grade === '小四';
+        if (settings.metaphorStyle === '按年級細分' && isJunior && (t === '明喻' || t === '暗喻')) {
+          t = '比喻';
+        }
+      }
+      return t;
+    };
+
+    const getTechniqueChipsByCategory = (category, grade, settings) => {
+      const isSenior = grade === '小五' || grade === '小六';
+      const splitMetaphor = settings.metaphorStyle === '全細分' || isSenior;
+
+      if (category === '四字詞語') return ['四字詞語'];
+
+      if (category === '修辭手法') {
+        const metaphorChips = splitMetaphor ? ['明喻', '暗喻', '借喻'] : ['比喻'];
+        const baseChips = [...metaphorChips, '擬人', '排比', '誇張', '設問', '反問', '疊字', '擬聲詞'];
+        const seniorChips = ['對偶', '對比', '反復', '反語', '襯托', '層遞', '呼告', '引用'];
+        return isSenior ? [...baseChips, ...seniorChips] : [...baseChips, '對偶', '反復'];
+      }
+
+      if (category === '描寫手法') {
+        const actionChip = settings.actionStyle === '行動描寫' ? '行動描寫' : '動作描寫';
+        const personChips = [
+          '外貌描寫', actionChip, '語言描寫', '心理描寫',
+          ...(settings.demeanorStyle === '獨立神態' ? ['神態描寫'] : [])
+        ];
+        const sceneChips = [
+          '視覺描寫', '聽覺描寫', '嗅覺描寫', '味覺描寫', '觸覺描寫',
+          '多感官描寫', '動態描寫', '靜態描寫', '步移法', '景物描寫'
+        ];
+        const seniorDesc = isSenior ? ['動靜結合', '定點描寫', '直接描寫', '側面描寫'] : [];
+        return [...personChips, ...sceneChips, ...seniorDesc];
+      }
+
+      if (category === '說明方法') {
+        return settings.expositoryStyle === 'xx說明'
+          ? ['舉例說明', '數字說明', '比較說明', '比喻說明', '分類說明', '定義說明', '引用說明', '描述說明']
+          : ['舉例子', '列數字', '作比較', '打比方', '分類別', '下定義', '引資料', '描摹狀貌'];
+      }
+      return [];
+    };
+
+    const splitEssayIntoClauses = (content) => {
+      if (!content) return [];
+      const cleaned = sanitizeEssayText(content);
+      const paragraphs = cleaned.split(/\n+/).filter((p) => p.trim() !== '');
+      return paragraphs.map((para) => {
+        const rawParts = para.match(/[^，。！？；：]+([，。！？；：”」』]*)/g) || [para];
+        return rawParts.map((s) => s.trim()).filter(Boolean);
+      });
+    };
+
+    // ==========================================
+    // 5. Gemini API 呼叫與圖片壓縮輔助函數
+    // ==========================================
+    const callGeminiAPI = async (payload, maxRetries = 4) => {
+      const apiKey = "";
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+      let delay = 1000;
+      for (let attempt = 0; attempt <= maxRetries; attempt++) {
+        try {
+          const response = await fetch(apiUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+
+          if (!response.ok) {
+            if ((response.status === 429 || response.status >= 500) && attempt < maxRetries) {
+              await new Promise((r) => setTimeout(r, delay));
+              delay *= 2;
+              continue;
+            }
+            throw new Error(`伺服器回應錯誤 (${response.status})`);
+          }
+
+          const result = await response.json();
+          const text = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (!text) {
+            throw new Error('未能取得小老師分析內容，請再試一次。');
+          }
+          return text;
+        } catch (err) {
+          if (attempt === maxRetries) throw err;
+          await new Promise((r) => setTimeout(r, delay));
+          delay *= 2;
+        }
+      }
+    };
+
+    const compressImageToBase64 = (file, maxDimension = 1600) => {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            let { width, height } = img;
+            if (width > maxDimension || height > maxDimension) {
+              if (width > height) {
+                height = Math.round((height * maxDimension) / width);
+                width = maxDimension;
+              } else {
+                width = Math.round((width * maxDimension) / height);
+                height = maxDimension;
+              }
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, width, height);
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+            resolve({
+              previewUrl: dataUrl,
+              base64Data: dataUrl.split(',')[1],
+              mimeType: 'image/jpeg'
+            });
+          };
+          img.onerror = () => reject(new Error('圖片載入失敗'));
+          img.src = e.target.result;
+        };
+        reader.onerror = () => reject(new Error('讀取檔案失敗'));
+        reader.readAsDataURL(file);
+      });
+    };
+
+    // 剪貼簿複製（支援 Google 協作平台 iframe 環境）
+    const copyTextFallback = (text) => {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      try {
+        document.execCommand('copy');
+      } catch (e) {
+        console.error('複製失敗:', e);
+      }
+      document.body.removeChild(ta);
+    };
+
+    // ==========================================
+    // 6. Firebase 認證與雲端資料同步 (嚴格遵守 RULE 1, 2, 3)
+    // ==========================================
+    let unsubGuestBank = null;
+    let unsubSettings = null;
+    let unsubPublicStudentMaterials = null;
+
+    const initCloudSync = async () => {
+      if (!auth || !db) {
+        state.authReady = true;
+        renderAll();
+        return;
+      }
+
+      try {
+        // RULE 3: 先執行認證，完成後才進行查詢
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+      } catch (err) {
+        console.error('認證錯誤:', err);
+      }
+
+      onAuthStateChanged(auth, (currentUser) => {
+        state.user = currentUser;
+        state.authReady = true;
+
+        if (!currentUser) {
+          renderAll();
+          return;
+        }
+
+        // 1. 監聽訪客個人素材庫 (/artifacts/{appId}/users/{userId}/materialBank)
+        if (unsubGuestBank) unsubGuestBank();
+        const guestBankRef = collection(db, 'artifacts', appId, 'users', currentUser.uid, 'materialBank');
+        unsubGuestBank = onSnapshot(
+          guestBankRef,
+          (snap) => {
+            const items = [];
+            snap.forEach((d) => items.push({ id: d.id, ...d.data() }));
+            state.guestMaterialBank = items;
+            renderHeader();
+            if (state.activeTab === 'analyze') renderAnalyzeTab();
+            if (state.activeTab === 'bank') renderBankTab();
+          },
+          (err) => console.error('同步個人素材庫失敗:', err)
+        );
+
+        // 2. 監聽校本術語設定 (/artifacts/{appId}/users/{userId}/preferences)
+        if (unsubSettings) unsubSettings();
+        const prefRef = collection(db, 'artifacts', appId, 'users', currentUser.uid, 'preferences');
+        unsubSettings = onSnapshot(
+          prefRef,
+          (snap) => {
+            snap.forEach((d) => {
+              if (d.id === 'schoolSettings') {
+                state.settings = { ...DEFAULT_SETTINGS, ...d.data() };
+              }
+            });
+            renderAll();
+          },
+          (err) => console.error('同步校本設定失敗:', err)
+        );
+
+        // 3. 監聽跨裝置學生專屬素材庫 (/artifacts/{appId}/public/data/studentMaterials)
+        // 遵守 RULE 1 & RULE 2：單純讀取集合並在記憶體內按 studentKey 篩選及排序
+        if (unsubPublicStudentMaterials) unsubPublicStudentMaterials();
+        const publicMaterialsRef = collection(db, 'artifacts', appId, 'public', 'data', 'studentMaterials');
+        unsubPublicStudentMaterials = onSnapshot(
+          publicMaterialsRef,
+          (snap) => {
+            const allItems = [];
+            snap.forEach((d) => allItems.push({ id: d.id, ...d.data() }));
+            state.allPublicStudentMaterials = allItems;
+            renderHeader();
+            if (state.activeTab === 'analyze') renderAnalyzeTab();
+            if (state.activeTab === 'bank') renderBankTab();
+          },
+          (err) => console.error('同步跨裝置學生素材庫失敗:', err)
+        );
+
+        renderAll();
+      });
+    };
+
+    // ==========================================
+    // 7. 學生「班別＋學號＋小暗號」登入與備份存取邏輯
+    // ==========================================
+    const handleStudentLoginSubmit = async () => {
+      const { gradeNum, classLetter, studentNo, pin, studentName } = state.loginForm;
+      const cleanNo = studentNo.trim().replace(/^0+/, '') || studentNo.trim();
+      const paddedNo = cleanNo.padStart(2, '0');
+      const cleanPin = pin.trim();
+
+      if (!cleanNo || isNaN(Number(cleanNo)) || Number(cleanNo) < 1 || Number(cleanNo) > 60) {
+        state.loginForm.feedbackType = 'error';
+        state.loginForm.feedbackMsg = '請輸入正確的學號（1 至 60 號）！';
+        renderModal();
+        return;
+      }
+
+      if (!/^\d{4}$/.test(cleanPin)) {
+        state.loginForm.feedbackType = 'error';
+        state.loginForm.feedbackMsg = '請輸入 4 位數字小暗號（例如：1234），方便下次取回你的素材庫！';
+        renderModal();
+        return;
+      }
+
+      const className = `${gradeNum}${classLetter}`;
+      const studentKey = `${className}_${paddedNo}`;
+
+      state.loginForm.isSubmitting = true;
+      state.loginForm.feedbackMsg = '';
+      renderModal();
+
+      try {
+        if (state.user && db) {
+          const profileRef = doc(db, 'artifacts', appId, 'public', 'data', 'studentProfiles', studentKey);
+          const profileSnap = await getDoc(profileRef);
+
+          let finalDisplayName = studentName.trim();
+
+          if (profileSnap.exists()) {
+            const data = profileSnap.data();
+            if (data.pin !== cleanPin) {
+              state.loginForm.isSubmitting = false;
+              state.loginForm.feedbackType = 'error';
+              state.loginForm.feedbackMsg = `「${className}班 ${paddedNo}號」的小暗號不正確，請再核對一次！`;
+              renderModal();
+              return;
+            }
+            finalDisplayName = finalDisplayName || data.displayName || '';
+            if (studentName.trim() && studentName.trim() !== data.displayName) {
+              await setDoc(profileRef, { displayName: studentName.trim(), updatedAt: Date.now() }, { merge: true });
+            }
+          } else {
+            // 首次建立此班別學號的專屬帳戶
+            await setDoc(profileRef, {
+              studentKey,
+              className,
+              studentNo: paddedNo,
+              pin: cleanPin,
+              displayName: finalDisplayName,
+              createdAt: Date.now()
+            });
+          }
+
+          // 若學生剛才在未登入狀態已收集了素材卡，自動同步合併至其專屬帳戶，不會遺失
+          const existingStudentQuotes = new Set(
+            state.allPublicStudentMaterials
+              .filter((m) => m.studentKey === studentKey)
+              .map((m) => `${m.category}::${m.quote}`)
+          );
+
+          for (const gItem of state.guestMaterialBank) {
+            const sig = `${gItem.category}::${gItem.quote}`;
+            if (!existingStudentQuotes.has(sig)) {
+              const newId = `smat-${studentKey}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+              const pubDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'studentMaterials', newId);
+              await setDoc(pubDocRef, {
+                ...gItem,
+                studentKey,
+                className,
+                studentNo: paddedNo
+              });
+            }
+          }
+
+          state.studentProfile = {
+            studentKey,
+            className,
+            studentNo: paddedNo,
+            displayName: finalDisplayName
+          };
+        } else {
+          // 離線記憶體後備模式
+          state.studentProfile = {
+            studentKey,
+            className,
+            studentNo: paddedNo,
+            displayName: studentName.trim()
+          };
+        }
+
+        // 自動根據學生班級同步預設年級
+        const gradeMap = { '3': '小三', '4': '小四', '5': '小五', '6': '小六' };
+        if (gradeMap[gradeNum]) {
+          state.grade = gradeMap[gradeNum];
+        }
+
+        state.loginForm.isSubmitting = false;
+        state.activeModal = null;
+        state.globalBanner = {
+          type: 'success',
+          text: `歡迎回來，${className}班 ${paddedNo}號${state.studentProfile.displayName ? ' ' + state.studentProfile.displayName : ''}！已成功連接並載入你以前的寫作素材庫。`
+        };
+        renderAll();
+      } catch (err) {
+        console.error('學生登入錯誤:', err);
+        state.loginForm.isSubmitting = false;
+        state.loginForm.feedbackType = 'error';
+        state.loginForm.feedbackMsg = '連線稍慢，請再按一次「登入／建立我的素材庫」重試。';
+        renderModal();
+      }
+    };
+
+    // 匯出素材庫備份檔案 (.json) 供學生儲存在 iPad 或 Google 雲端硬碟
+    const handleExportBackupFile = () => {
+      const items = getActiveMaterialBank();
+      if (items.length === 0) {
+        state.globalBanner = {
+          type: 'error',
+          text: '你目前的素材庫還沒有卡片，先去賞析佳作並收集卡片吧！'
+        };
+        renderGlobalBanner();
+        return;
+      }
+
+      const backupPayload = {
+        appName: '香港小學中文佳作賞析及寫作素材庫',
+        exportedAt: new Date().toISOString(),
+        studentProfile: state.studentProfile
+          ? {
+              className: state.studentProfile.className,
+              studentNo: state.studentProfile.studentNo,
+              displayName: state.studentProfile.displayName
+            }
+          : null,
+        materials: items
+      };
+
+      const blob = new Blob([JSON.stringify(backupPayload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const label = state.studentProfile
+        ? `${state.studentProfile.className}_${state.studentProfile.studentNo}`
+        : '我的素材庫';
+      a.href = url;
+      a.download = `中文寫作素材庫_${label}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+
+      state.globalBanner = {
+        type: 'success',
+        text: '已成功下載素材庫備份檔！下次可隨時按「載入備份檔」取回所有卡片。'
+      };
+      renderGlobalBanner();
+    };
+
+    // 匯入以前的素材庫備份檔 (.json) 並自動合併同步至雲端
+    const handleImportBackupFile = async (event) => {
+      const file = event.target.files?.[0];
+      if (!file) return;
+
+      try {
+        const text = await file.text();
+        const parsed = JSON.parse(text);
+        const importedItems = Array.isArray(parsed) ? parsed : (parsed.materials || []);
+
+        if (!Array.isArray(importedItems) || importedItems.length === 0) {
+          throw new Error('檔案中找不到有效的寫作素材資料');
+        }
+
+        const currentBank = getActiveMaterialBank();
+        const existingSigs = new Set(currentBank.map((m) => `${m.category}::${m.quote}`));
+        let addedCount = 0;
+
+        for (const rawItem of importedItems) {
+          if (!rawItem.quote || !rawItem.category) continue;
+          const sig = `${rawItem.category}::${rawItem.quote}`;
+          if (existingSigs.has(sig)) continue;
+
+          existingSigs.add(sig);
+          addedCount++;
+
+          const cleanItem = {
+            category: rawItem.category,
+            technique: rawItem.technique || '寫作技巧',
+            rawTechnique: rawItem.rawTechnique || rawItem.technique || '寫作技巧',
+            quote: rawItem.quote,
+            appreciation: rawItem.appreciation || '',
+            sourceTitle: rawItem.sourceTitle || '以前收集的佳作',
+            genre: rawItem.genre || '記敘文',
+            grade: rawItem.grade || state.grade,
+            studentSentence: rawItem.studentSentence || '',
+            isStudentAdded: Boolean(rawItem.isStudentAdded),
+            collectedAt: rawItem.collectedAt || Date.now()
+          };
+
+          const itemId = `imp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+
+          if (state.user && db) {
+            if (state.studentProfile) {
+              const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'studentMaterials', itemId);
+              await setDoc(docRef, {
+                ...cleanItem,
+                studentKey: state.studentProfile.studentKey,
+                className: state.studentProfile.className,
+                studentNo: state.studentProfile.studentNo
+              });
+            } else {
+              const docRef = doc(db, 'artifacts', appId, 'users', state.user.uid, 'materialBank', itemId);
+              await setDoc(docRef, cleanItem);
+            }
+          } else {
+            if (state.studentProfile) {
+              state.allPublicStudentMaterials.unshift({
+                id: itemId,
+                ...cleanItem,
+                studentKey: state.studentProfile.studentKey
+              });
+            } else {
+              state.guestMaterialBank.unshift({ id: itemId, ...cleanItem });
+            }
+          }
+        }
+
+        state.activeModal = null;
+        state.activeTab = 'bank';
+        state.globalBanner = {
+          type: 'success',
+          text: addedCount > 0
+            ? `成功載入以前的素材庫！共為你還原了 ${addedCount} 張寫作素材卡。`
+            : '備份檔中的所有素材卡都已經在你的素材庫裏面了！'
+        };
+        renderAll();
+      } catch (err) {
+        console.error('匯入備份檔失敗:', err);
+        state.globalBanner = {
+          type: 'error',
+          text: '未能讀取該檔案，請確認選取的是以前匯出的素材庫備份檔！'
+        };
+        renderGlobalBanner();
+      } finally {
+        event.target.value = '';
+      }
+    };
+
+    // ==========================================
+    // 8. 相片拍攝／上載文字辨識（自動覆蓋原有文字並消除 \n\n）
+    // ==========================================
+    const handlePhotoSelect = async (event) => {
+      const files = Array.from(event.target.files || []);
+      if (files.length === 0) return;
+
+      const hadPreviousText = Boolean(state.essayContent.trim() || state.essayTitle.trim());
+      const selectedFiles = files.slice(0, 2);
+
+      state.globalBanner = null;
+      state.ocrReplacedPrevious = false;
+      state.isOcrLoading = true;
+      state.ocrStatusMsg = '正在處理相片及辨識繁體中文字，請稍候...';
+      renderGlobalBanner();
+      renderInputTab();
+
+      try {
+        const processedImages = await Promise.all(
+          selectedFiles.map((f) => compressImageToBase64(f))
+        );
+        state.uploadedPhotos = processedImages;
+
+        const imageParts = processedImages.map((img) => ({
+          inlineData: { mimeType: img.mimeType, data: img.base64Data }
+        }));
+
+        const ocrPrompt = `你是一位細心的香港小學中文科老師。請按順序辨識這${processedImages.length > 1 ? '兩張（第1頁接續第2頁）' : '張'}中文作文或佳作相片中的所有文字。
+要求：
+1. 必須輸出純正香港繁體中文，保留原文的分段及標點符號。
+2. 若有兩張相片，請將兩頁的正文順序合併成一篇連貫文章。段落與段落之間請直接使用真實的換行符號分段，切勿輸出字面上的反斜線加 n（不要輸出雙重轉義字串）。
+3. 忽略頁碼、批改分數、日期或無關的頁眉雜訊。
+4. 若相片中有明顯的文章題目，請填入 title；若沒有題目則 title 留空字串，完整正文填入 content。`;
+
+        const payload = {
+          contents: [{ role: 'user', parts: [{ text: ocrPrompt }, ...imageParts] }],
+          generationConfig: {
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: 'OBJECT',
+              properties: {
+                title: { type: 'STRING' },
+                content: { type: 'STRING' }
+              },
+              required: ['title', 'content']
+            }
+          }
+        };
+
+        const jsonStr = await callGeminiAPI(payload);
+        const parsed = JSON.parse(jsonStr);
+
+        // 自動覆蓋舊文字並徹底清理 \n\n 字面字串
+        state.essayTitle = sanitizeEssayText(parsed.title || '').replace(/\n+/g, ' ');
+        state.essayContent = sanitizeEssayText(parsed.content || '');
+        state.analysisResult = null;
+        state.activePointId = null;
+
+        if (hadPreviousText) {
+          state.ocrReplacedPrevious = true;
+          state.ocrStatusMsg = '已成功辨識相片文字，並自動覆蓋了原本的佳作內容！請核對下方文字。';
+        } else {
+          state.ocrReplacedPrevious = false;
+          state.ocrStatusMsg = '相片文字辨識完成！請核對下方文字，有需要可微調修改。';
+        }
+      } catch (err) {
+        console.error('相片辨識錯誤:', err);
+        state.ocrStatusMsg = '';
+        state.globalBanner = {
+          type: 'error',
+          text: '相片文字辨識未能完成，請確保相片清晰光亮，或直接輸入文字再試。'
+        };
+      } finally {
+        state.isOcrLoading = false;
+        event.target.value = '';
+        renderAll();
+      }
+    };
+
+    // ==========================================
+    // 9. 佳作優點分析與選擇題生成
+    // ==========================================
+    const handleAnalyzeEssay = async () => {
+      const trimmedContent = sanitizeEssayText(state.essayContent);
+      state.essayContent = trimmedContent;
+
+      if (!trimmedContent || trimmedContent.length < 25) {
+        state.globalBanner = {
+          type: 'error',
+          text: '請先輸入或拍攝至少一段完整的中文佳作（不少於 25 字），然後再按分析！'
+        };
+        renderGlobalBanner();
+        return;
+      }
+
+      state.globalBanner = null;
+      state.isAnalyzing = true;
+      renderGlobalBanner();
+      renderInputTab();
+
+      try {
+        const curriculumRules = buildHKCurriculumPromptRules(state.grade, state.settings);
+        const genreInstruction = state.selectedGenre === '自動辨識'
+          ? '請根據文章內容自動判斷文體，必須歸類為「記敘文」、「描寫文」或「說明文」其中之一。'
+          : `學生已指定這篇文章的文體為「${state.selectedGenre}」，請按此文體重點進行賞析。`;
+
+        const systemPrompt = `你是一位資深、親切且熟悉香港教育局小學中國語文科課程指引（小三至小六）的中文科主任。
+你的任務是協助香港${state.grade}學生賞析一篇中文佳作，找出文中值得學習的寫作優點（包括：四字詞語、修辭手法、描寫手法、說明方法），並為每一個優點設計一道高品質的四選一多項選擇題，檢視學生是否真正掌握該寫作技巧。
+
+${curriculumRules}
+
+【分析及摘錄極重要規則】
+1. ${genreInstruction}
+2. 請從文章中精選 6 至 10 個最具代表性、最值得${state.grade}學生學習的寫作優點。
+3. **quote（原文摘錄）必須與原文一字不差（包括標點符號）**，以便系統在原文中精準標示！若分析「四字詞語」，quote 只填該四字詞語；若分析修辭、描寫或說明方法，quote 填寫該完整分句或短句（約 12 至 45 字），盡量避免互相重疊。
+4. category 只能是以下四項之一：「四字詞語」、「修辭手法」、「描寫手法」、「說明方法」。
+5. appreciation（小老師賞析）：用親切淺白的香港小學生純中文語言（約 35 至 70 字）解釋這句好在哪裏、有甚麼表達效果，切勿夾雜英文單詞。
+6. **mcQuestion（多項選擇題闖關設計）**：
+   - 考核學生「遷移運用或辨識能力」，設計全新生活情境或全新例句選項。
+   - options 必須提供剛好 4 個純中文選項文字（不需要在開頭加任何編號前綴）。
+   - correctIndex 為 0 至 3 的整數。
+   - tip 為作答前的「技巧小錦囊」（一句話溫習該技巧特徵，不洩漏答案）。
+   - optionExplanations 必須提供剛好 4 個純中文字串，清楚解釋為何每個選項正確或不正確。`;
+
+        const userPrompt = `文章題目：${state.essayTitle.trim() || '（未命名佳作）'}
+目標年級：${state.grade}
+佳作正文：
+${trimmedContent}`;
+
+        const payload = {
+          contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+          systemInstruction: { parts: [{ text: systemPrompt }] },
+          generationConfig: {
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: 'OBJECT',
+              properties: {
+                suggestedTitle: { type: 'STRING' },
+                detectedGenre: { type: 'STRING', enum: ['記敘文', '描寫文', '說明文'] },
+                overallComment: { type: 'STRING' },
+                structureHighlight: { type: 'STRING' },
+                points: {
+                  type: 'ARRAY',
+                  items: {
+                    type: 'OBJECT',
+                    properties: {
+                      category: { type: 'STRING', enum: ['四字詞語', '修辭手法', '描寫手法', '說明方法'] },
+                      technique: { type: 'STRING' },
+                      quote: { type: 'STRING' },
+                      appreciation: { type: 'STRING' },
+                      mcQuestion: {
+                        type: 'OBJECT',
+                        properties: {
+                          tip: { type: 'STRING' },
+                          question: { type: 'STRING' },
+                          options: { type: 'ARRAY', items: { type: 'STRING' } },
+                          correctIndex: { type: 'INTEGER' },
+                          optionExplanations: { type: 'ARRAY', items: { type: 'STRING' } }
+                        },
+                        required: ['tip', 'question', 'options', 'correctIndex', 'optionExplanations']
+                      }
+                    },
+                    required: ['category', 'technique', 'quote', 'appreciation', 'mcQuestion']
+                  }
+                }
+              },
+              required: ['suggestedTitle', 'detectedGenre', 'overallComment', 'structureHighlight', 'points']
+            }
+          }
+        };
+
+        const jsonStr = await callGeminiAPI(payload);
+        const parsed = JSON.parse(jsonStr);
+
+        const finalTitle = state.essayTitle.trim() || parsed.suggestedTitle || '佳作賞析';
+        if (!state.essayTitle.trim() && parsed.suggestedTitle) {
+          state.essayTitle = parsed.suggestedTitle;
+        }
+
+        const enrichedPoints = (parsed.points || []).map((pt, idx) => ({
+          ...pt,
+          id: `pt-${Date.now()}-${idx}`
+        }));
+
+        state.analysisResult = {
+          title: finalTitle,
+          content: trimmedContent,
+          grade: state.grade,
+          detectedGenre: parsed.detectedGenre || (state.selectedGenre === '自動辨識' ? '記敘文' : state.selectedGenre),
+          overallComment: parsed.overallComment || '',
+          structureHighlight: parsed.structureHighlight || '',
+          points: enrichedPoints
+        };
+
+        state.categoryFilter = '全部';
+        state.activePointId = enrichedPoints[0]?.id || null;
+        state.activeTab = 'analyze';
+      } catch (err) {
+        console.error('賞析錯誤:', err);
+        state.globalBanner = {
+          type: 'error',
+          text: '小老師分析佳作時遇到網絡繁忙，請再按一次「分析佳作優點」重試！'
+        };
+      } finally {
+        state.isAnalyzing = false;
+        renderAll();
+      }
+    };
+
+    // ==========================================
+    // 10. 學生自主新增寫作技巧分析（三步點選 + 小老師嚴格批改）
+    // ==========================================
+    const openCustomAnalysisModal = () => {
+      if (!state.analysisResult) return;
+
+      let preselected = '';
+      if (window.getSelection) {
+        const rawSel = window.getSelection().toString().trim();
+        if (rawSel && state.analysisResult.content.includes(rawSel)) {
+          preselected = rawSel;
+        }
+      }
+
+      const defaultCat = '修辭手法';
+      const chips = getTechniqueChipsByCategory(defaultCat, state.analysisResult.grade, state.settings);
+
+      state.customModal = {
+        quote: preselected,
+        category: defaultCat,
+        technique: chips[0] || '',
+        isVerifying: false,
+        feedback: null
+      };
+      state.activeModal = 'customAnalysis';
+      renderModal();
+    };
+
+    const verifyCustomAnalysis = async () => {
+      if (!state.analysisResult) return;
+      const trimmedQuote = state.customModal.quote.trim();
+      const { category, technique } = state.customModal;
+
+      if (!trimmedQuote || trimmedQuote.length < 2) {
+        state.customModal.feedback = {
+          status: 'error',
+          message: '請先從上方點選或修剪你要分析的佳作字詞或句子！'
+        };
+        renderModal();
+        return;
+      }
+
+      if (!state.analysisResult.content.includes(trimmedQuote)) {
+        state.customModal.feedback = {
+          status: 'error',
+          message: '你選取的字句與原文不完全一致。請點選上方原文分句，並只刪減頭尾多餘字詞，確保與原文一字不差！'
+        };
+        renderModal();
+        return;
+      }
+
+      if (category === '四字詞語' && trimmedQuote.length < 4) {
+        state.customModal.feedback = {
+          status: 'error',
+          message: '你選擇了「四字詞語」，請確保摘錄完整的四字詞語或成語！'
+        };
+        renderModal();
+        return;
+      }
+
+      const isDup = state.analysisResult.points.some((pt) => {
+        const existingTech = formatTechniqueBySettings(pt.category, pt.technique, state.analysisResult.grade, state.settings);
+        return pt.quote.trim() === trimmedQuote && pt.category === category && existingTech === technique;
+      });
+
+      if (isDup) {
+        state.customModal.feedback = {
+          status: 'error',
+          message: '這句的相同寫作技巧已經在賞析清單中啦！試試找找文中其他佳句，或分析這句的另一種手法吧！'
+        };
+        renderModal();
+        return;
+      }
+
+      state.customModal.isVerifying = true;
+      state.customModal.feedback = null;
+      renderModal();
+
+      try {
+        const curriculumRules = buildHKCurriculumPromptRules(state.analysisResult.grade, state.settings);
+
+        const systemPrompt = `你是一位嚴謹、專業又親切的香港小學中國語文科老師。
+現在一位香港${state.analysisResult.grade}學生正在閱讀佳作《${state.analysisResult.title}》，並嘗試「自主找出佳句及判斷寫作技巧」。
+請根據學生選取的「原文摘錄」及所點選的「寫作技巧」，嚴格批改學生的判斷是否正確，絕不能讓錯誤的分析蒙混過關！
+
+${curriculumRules}
+
+【小老師嚴格批改準則（全文必須純香港繁體中文，切勿出現英文字母）】
+1. 若選「四字詞語」：必須是真正的漢語四字成語、四字熟語或精煉四字詞。若隨便摘錄普通四字（如「我在家裏」）或未修剪出四字詞語，必須判定 isValid: false！
+2. 若選「比喻／明喻／暗喻／借喻」：必須有本質不同的本體與喻體。含有「好像／彷彿／像」但表示猜測、同類比較或舉例的句子，絕對不是比喻，必須判定 isValid: false！
+3. 若選「擬人」：必須把非人類事物賦予人類動作或感情；若主語本身是人，必須判定 isValid: false！
+4. 若選「排比」：必須由三個或以上結構相同或相似的短語或句子組成；只有兩句並列不是排比，必須判定 isValid: false！
+5. 若選「設問」對「反問」：自問自答才是設問；問而不答、答案在反詰中才是反問；普通對話提問兩者皆不是！
+6. 若選「描寫手法」或「說明方法」：句子必須確實包含該種描寫或說明特徵，否則判定 isValid: false。
+7. 若 isValid 為 true：撰寫親切的賞析（polishedAppreciation）及設計一道全新的四選一多項選擇題（mcQuestion，4個純中文選項不含編號前綴）。`;
+
+        const userPrompt = `【佳作全文】
+題目：《${state.analysisResult.title}》
+正文：
+${state.analysisResult.content}
+
+【學生提交的自主分析】
+- 原文摘錄：「${trimmedQuote}」
+- 類別：${category}
+- 具體寫作技巧：${technique}`;
+
+        const payload = {
+          contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+          systemInstruction: { parts: [{ text: systemPrompt }] },
+          generationConfig: {
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: 'OBJECT',
+              properties: {
+                isValid: { type: 'BOOLEAN' },
+                feedback: { type: 'STRING' },
+                hint: { type: 'STRING' },
+                normalizedQuote: { type: 'STRING' },
+                polishedAppreciation: { type: 'STRING' },
+                mcQuestion: {
+                  type: 'OBJECT',
+                  properties: {
+                    tip: { type: 'STRING' },
+                    question: { type: 'STRING' },
+                    options: { type: 'ARRAY', items: { type: 'STRING' } },
+                    correctIndex: { type: 'INTEGER' },
+                    optionExplanations: { type: 'ARRAY', items: { type: 'STRING' } }
+                  },
+                  required: ['tip', 'question', 'options', 'correctIndex', 'optionExplanations']
+                }
+              },
+              required: ['isValid', 'feedback', 'hint', 'normalizedQuote', 'polishedAppreciation', 'mcQuestion']
+            }
+          }
+        };
+
+        const jsonStr = await callGeminiAPI(payload);
+        const res = JSON.parse(jsonStr);
+
+        if (!res.isValid) {
+          state.customModal.feedback = {
+            status: 'incorrect',
+            message: res.feedback || '這個判斷還有一點小誤區，再仔細看看喔！',
+            hint: res.hint || '請對照句子的字詞特徵，試試重新點選更合適的寫作技巧吧！'
+          };
+          state.customModal.isVerifying = false;
+          renderModal();
+          return;
+        }
+
+        const finalQuote =
+          res.normalizedQuote && state.analysisResult.content.includes(res.normalizedQuote.trim())
+            ? res.normalizedQuote.trim()
+            : trimmedQuote;
+
+        const newPoint = {
+          id: `pt-student-${Date.now()}`,
+          category,
+          technique: category === '四字詞語' ? finalQuote : technique,
+          quote: finalQuote,
+          appreciation: res.polishedAppreciation || `這句恰當地運用了「${technique}」，令表達更生動傳神。`,
+          isStudentAdded: true,
+          mcQuestion:
+            res.mcQuestion && Array.isArray(res.mcQuestion.options) && res.mcQuestion.options.length === 4
+              ? res.mcQuestion
+              : {
+                  tip: `重溫「${technique}」的特點，選出正確運用的句子。`,
+                  question: `以下哪一個句子同樣正確運用了「${technique}」？`,
+                  options: [finalQuote, '今天天氣晴朗。', '我準時回到學校。', '桌上放着一本書。'],
+                  correctIndex: 0,
+                  optionExplanations: ['正確運用了該寫作技巧。', '普通陳述句。', '普通記事句。', '普通敘述句。']
+                }
+        };
+
+        state.analysisResult.points.unshift(newPoint);
+        state.categoryFilter = '全部';
+        state.activePointId = newPoint.id;
+
+        state.customModal.feedback = {
+          status: 'correct',
+          message: res.feedback || '太棒了！你的分析完全正確，已成功加入佳作分析標示！',
+          createdPoint: newPoint
+        };
+        renderAnalyzeTab();
+      } catch (err) {
+        console.error('批改自主分析錯誤:', err);
+        state.customModal.feedback = {
+          status: 'error',
+          message: '小老師批改時網絡稍慢，請再按一次「提交給小老師批改」重試！'
+        };
+      } finally {
+        state.customModal.isVerifying = false;
+        renderModal();
+      }
+    };
+
+    // ==========================================
+    // 11. 選擇題闖關、防撞答案重出新題與存入素材庫
+    // ==========================================
+    const openQuizModal = (point) => {
+      state.activePointId = point.id;
+      state.quizModal = {
+        point,
+        mcQuestion: point.mcQuestion,
+        selectedIdx: null,
+        hasSubmitted: false,
+        isCorrect: false,
+        isRegenerating: false,
+        studentSentence: '',
+        isSaving: false,
+        quizError: ''
+      };
+      state.activeModal = 'quiz';
+      renderAnalyzeTab();
+      renderModal();
+    };
+
+    const regenerateQuizQuestion = async () => {
+      if (!state.quizModal) return;
+      const { point, mcQuestion: oldMC } = state.quizModal;
+      const currentGrade = state.analysisResult?.grade || state.grade;
+      const displayTech = formatTechniqueBySettings(point.category, point.technique, currentGrade, state.settings);
+
+      state.quizModal.isRegenerating = true;
+      state.quizModal.quizError = '';
+      renderModal();
+
+      try {
+        const curriculumRules = buildHKCurriculumPromptRules(currentGrade, state.settings);
+        const prompt = `學生剛才挑戰關於【${point.category}：${displayTech}】（原文佳句：「${point.quote}」）的多項選擇題時答錯了。
+舊題目是：「${oldMC.question}」。
+請即時設計**另一道全新的四選一多項選擇題**，考核同一個寫作技巧【${displayTech}】，確保學生真正理解！
+${curriculumRules}
+要求：全新香港小學生生活情境，純繁體中文無英文字母，4個選項不含編號前綴，隨機安排 correctIndex (0至3)，並提供4個選項詳解。`;
+
+        const payload = {
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          generationConfig: {
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: 'OBJECT',
+              properties: {
+                tip: { type: 'STRING' },
+                question: { type: 'STRING' },
+                options: { type: 'ARRAY', items: { type: 'STRING' } },
+                correctIndex: { type: 'INTEGER' },
+                optionExplanations: { type: 'ARRAY', items: { type: 'STRING' } }
+              },
+              required: ['tip', 'question', 'options', 'correctIndex', 'optionExplanations']
+            }
+          }
+        };
+
+        const jsonStr = await callGeminiAPI(payload);
+        const newMC = JSON.parse(jsonStr);
+
+        state.quizModal.mcQuestion = newMC;
+        state.quizModal.selectedIdx = null;
+        state.quizModal.hasSubmitted = false;
+        state.quizModal.isCorrect = false;
+
+        if (state.analysisResult) {
+          state.analysisResult.points = state.analysisResult.points.map((p) =>
+            p.id === point.id ? { ...p, mcQuestion: newMC } : p
+          );
+        }
+      } catch (err) {
+        console.error('重出選擇題錯誤:', err);
+        state.quizModal.quizError = '生成新題目時網絡稍慢，請再按一次重試！';
+      } finally {
+        state.quizModal.isRegenerating = false;
+        renderModal();
+      }
+    };
+
+    const savePointToMaterialBank = async () => {
+      if (!state.quizModal || !state.quizModal.isCorrect) return;
+      const { point, studentSentence } = state.quizModal;
+      state.quizModal.isSaving = true;
+      renderModal();
+
+      const currentGrade = state.analysisResult?.grade || state.grade;
+      const displayTech = formatTechniqueBySettings(point.category, point.technique, currentGrade, state.settings);
+      const itemId = `mat-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+
+      const newMaterial = {
+        category: point.category,
+        technique: displayTech,
+        rawTechnique: point.technique,
+        quote: point.quote,
+        appreciation: point.appreciation,
+        sourceTitle: state.analysisResult?.title || '未命名佳作',
+        genre: state.analysisResult?.detectedGenre || '記敘文',
+        grade: currentGrade,
+        studentSentence: studentSentence.trim(),
+        isStudentAdded: Boolean(point.isStudentAdded),
+        collectedAt: Date.now()
+      };
+
+      try {
+        if (state.user && db) {
+          if (state.studentProfile) {
+            // 存入跨裝置學生專屬素材庫
+            const pubRef = doc(db, 'artifacts', appId, 'public', 'data', 'studentMaterials', itemId);
+            await setDoc(pubRef, {
+              ...newMaterial,
+              studentKey: state.studentProfile.studentKey,
+              className: state.studentProfile.className,
+              studentNo: state.studentProfile.studentNo
+            });
+          } else {
+            // 存入目前裝置雲端素材庫
+            const privRef = doc(db, 'artifacts', appId, 'users', state.user.uid, 'materialBank', itemId);
+            await setDoc(privRef, newMaterial);
+          }
+        } else {
+          if (state.studentProfile) {
+            state.allPublicStudentMaterials.unshift({
+              id: itemId,
+              ...newMaterial,
+              studentKey: state.studentProfile.studentKey
+            });
+          } else {
+            state.guestMaterialBank.unshift({ id: itemId, ...newMaterial });
+          }
+        }
+
+        state.quizModal = null;
+        state.activeModal = null;
+        renderAll();
+      } catch (err) {
+        console.error('儲存素材錯誤:', err);
+        state.quizModal.isSaving = false;
+        state.quizModal.quizError = '儲存時發生錯誤，請再試一次。';
+        renderModal();
+      }
+    };
+
+    const updateMaterialNote = async (itemId, newNote) => {
+      const trimmed = newNote.trim();
+      try {
+        if (state.user && db) {
+          if (state.studentProfile) {
+            const pubRef = doc(db, 'artifacts', appId, 'public', 'data', 'studentMaterials', itemId);
+            await setDoc(pubRef, { studentSentence: trimmed }, { merge: true });
+          } else {
+            const privRef = doc(db, 'artifacts', appId, 'users', state.user.uid, 'materialBank', itemId);
+            await setDoc(privRef, { studentSentence: trimmed }, { merge: true });
+          }
+        } else {
+          const list = state.studentProfile ? state.allPublicStudentMaterials : state.guestMaterialBank;
+          const target = list.find((m) => m.id === itemId);
+          if (target) target.studentSentence = trimmed;
+        }
+      } catch (err) {
+        console.error('更新造句失敗:', err);
+      }
+      state.editingNoteId = null;
+      state.editingNoteText = '';
+      renderBankTab();
+    };
+
+    const deleteMaterialCard = async (itemId) => {
+      try {
+        if (state.user && db) {
+          if (state.studentProfile) {
+            await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'studentMaterials', itemId));
+          } else {
+            await deleteDoc(doc(db, 'artifacts', appId, 'users', state.user.uid, 'materialBank', itemId));
+          }
+        } else {
+          if (state.studentProfile) {
+            state.allPublicStudentMaterials = state.allPublicStudentMaterials.filter((m) => m.id !== itemId);
+          } else {
+            state.guestMaterialBank = state.guestMaterialBank.filter((m) => m.id !== itemId);
+          }
+        }
+      } catch (err) {
+        console.error('刪除卡片失敗:', err);
+      }
+      state.deleteConfirmId = null;
+      renderHeader();
+      renderBankTab();
+    };
+
+    const updateSchoolSettings = async (patch) => {
+      state.settings = { ...state.settings, ...patch };
+      renderAll();
+      if (state.user && db) {
+        try {
+          const ref = doc(db, 'artifacts', appId, 'users', state.user.uid, 'preferences', 'schoolSettings');
+          await setDoc(ref, state.settings, { merge: true });
+        } catch (e) {
+          console.error('儲存校本設定失敗:', e);
+        }
+      }
+    };
+
+    // ==========================================
+    // 12. 畫面渲染函數 (模組化更新，不干擾中文輸入法焦點)
+    // ==========================================
+    const isPointCollected = (point) => {
+      if (!point) return false;
+      const bank = getActiveMaterialBank();
+      return bank.some((m) => m.quote === point.quote && m.category === point.category);
+    };
+
+    const renderCelebrationHtml = () => {
+      const colors = ['#F59E0B', '#10B981', '#EC4899', '#3B82F6', '#8B5CF6'];
+      const pieces = Array.from({ length: 22 }).map((_, i) => {
+        const left = `${5 + (i * 4) % 90}%`;
+        const color = colors[i % colors.length];
+        const delay = `${(i % 6) * 0.08}s`;
+        const shape = i % 2 === 0 ? 'w-3 h-3 rounded-full' : 'w-2.5 h-4 rounded-sm';
+        return `<div class="absolute top-0 ${shape} animate-confetti" style="left:${left};background:${color};animation-delay:${delay}"></div>`;
+      }).join('');
+      return `<div class="pointer-events-none absolute inset-0 overflow-hidden z-20">${pieces}</div>`;
+    };
+
+    // 渲染頂部導航列（包含「學生登入／存取以前素材庫」按鈕）
+    const renderHeader = () => {
+      const bankCount = getActiveMaterialBank().length;
+      const analysisCount = state.analysisResult ? state.analysisResult.points.length : 0;
+      const headerEl = document.getElementById('header-bar');
+
+      const studentBtnHtml = state.studentProfile
+        ? `<button data-action="open-student-login" class="min-h-[48px] px-3.5 rounded-xl bg-emerald-500 text-indigo-950 font-black text-sm flex items-center gap-1.5 shadow-sm active:scale-95 transition-all">
+             <span>🎓 ${escapeHtml(state.studentProfile.className)}班 ${escapeHtml(state.studentProfile.studentNo)}號${state.studentProfile.displayName ? ' ' + escapeHtml(state.studentProfile.displayName) : ''}</span>
+             <span class="px-1.5 py-0.5 rounded bg-indigo-950/15 text-xs">切換</span>
+           </button>`
+        : `<button data-action="open-student-login" class="min-h-[48px] px-3.5 rounded-xl bg-emerald-400 text-indigo-950 font-black text-sm flex items-center gap-1.5 shadow-sm active:scale-95 transition-all">
+             <span>🔑 學生登入（存取以前素材庫）</span>
+           </button>`;
+
+      headerEl.innerHTML = `
+        <div class="max-w-7xl mx-auto px-3 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <div class="w-11 h-11 rounded-2xl bg-amber-400 text-indigo-950 flex items-center justify-center shadow-inner font-black text-xl">
+              📖
+            </div>
+            <div>
+              <h1 class="text-lg sm:text-xl font-black tracking-wide text-white leading-tight">
+                中文佳作賞析及寫作素材庫
+              </h1>
+              <p class="text-xs text-indigo-200">
+                香港小學三至六年級 ‧ 讀寫互動學習平台
+              </p>
+            </div>
+          </div>
+
+          <nav class="flex items-center gap-2 flex-wrap">
+            <button data-action="switch-tab" data-tab="input" class="min-h-[48px] px-3.5 sm:px-4 rounded-xl font-extrabold text-sm sm:text-base flex items-center gap-1.5 transition-all active:scale-95 ${
+              state.activeTab === 'input' ? 'bg-amber-400 text-indigo-950 shadow-sm' : 'bg-indigo-900/75 text-indigo-100'
+            }">
+              <span>✏️ 1. 輸入／拍攝佳作</span>
+            </button>
+
+            <button data-action="switch-tab" data-tab="analyze" class="min-h-[48px] px-3.5 sm:px-4 rounded-xl font-extrabold text-sm sm:text-base flex items-center gap-1.5 transition-all active:scale-95 ${
+              state.activeTab === 'analyze' ? 'bg-amber-400 text-indigo-950 shadow-sm' : 'bg-indigo-900/75 text-indigo-100'
+            }">
+              <span>✨ 2. 佳作賞析闖關</span>
+              ${analysisCount > 0 ? `<span class="px-2 py-0.5 text-xs rounded-full bg-indigo-950/20 font-black">${analysisCount}</span>` : ''}
+            </button>
+
+            <button data-action="switch-tab" data-tab="bank" class="min-h-[48px] px-3.5 sm:px-4 rounded-xl font-extrabold text-sm sm:text-base flex items-center gap-1.5 transition-all active:scale-95 ${
+              state.activeTab === 'bank' ? 'bg-amber-400 text-indigo-950 shadow-sm' : 'bg-indigo-900/75 text-indigo-100'
+            }">
+              <span>📚 3. 我的素材庫</span>
+              <span class="px-2 py-0.5 text-xs rounded-full font-black ${
+                state.activeTab === 'bank' ? 'bg-indigo-950 text-amber-300' : 'bg-amber-400 text-indigo-950'
+              }">${bankCount}</span>
+            </button>
+
+            ${studentBtnHtml}
+
+            <button data-action="open-settings" title="校本術語及協作平台設定" class="min-h-[48px] min-w-[48px] px-3 rounded-xl bg-indigo-800/80 text-indigo-100 flex items-center justify-center gap-1.5 border border-indigo-700 active:scale-95">
+              <span>⚙️</span>
+              <span class="hidden xl:inline text-sm font-bold">設定</span>
+            </button>
+          </nav>
+        </div>
+      `;
+    };
+
+    // 渲染全域提示橫幅
+    const renderGlobalBanner = () => {
+      const container = document.getElementById('global-alert-container');
+      if (!state.globalBanner) {
+        container.innerHTML = '';
+        return;
+      }
+
+      const isErr = state.globalBanner.type === 'error';
+      const boxStyle = isErr
+        ? 'bg-rose-50 border-rose-300 text-rose-950'
+        : 'bg-emerald-50 border-emerald-300 text-emerald-950';
+
+      container.innerHTML = `
+        <div class="mb-5 p-4 rounded-2xl border-2 ${boxStyle} flex items-center justify-between gap-3 shadow-xs">
+          <div class="flex items-center gap-3">
+            <span class="text-xl">${isErr ? '⚠️' : '✅'}</span>
+            <span class="text-[16px] sm:text-[17px] font-bold leading-snug">${escapeHtml(state.globalBanner.text)}</span>
+          </div>
+          <button data-action="close-banner" class="min-h-[42px] min-w-[42px] rounded-xl bg-black/5 font-black text-base flex items-center justify-center">
+            ✕
+          </button>
+        </div>
+      `;
+    };
+
+    // 渲染分頁一：輸入／拍攝佳作
+    const renderInputTab = () => {
+      const el = document.getElementById('tab-input');
+      const charCount = sanitizeEssayText(state.essayContent).replace(/\s/g, '').length;
+
+      const studentWelcomeStrip = state.studentProfile
+        ? `<div class="bg-emerald-50 border-2 border-emerald-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+             <div class="flex items-center gap-2.5 text-emerald-950 font-bold text-sm sm:text-base">
+               <span class="text-xl">🎓</span>
+               <span>目前登入身分：<strong>${escapeHtml(state.studentProfile.className)}班 ${escapeHtml(state.studentProfile.studentNo)}號 ${escapeHtml(state.studentProfile.displayName)}</strong>（你收集的所有素材卡都會自動儲存在你的專屬帳戶，下次登入即可取回！）</span>
+             </div>
+             <button data-action="switch-tab" data-tab="bank" class="min-h-[42px] px-4 rounded-xl bg-emerald-600 text-white font-extrabold text-sm active:scale-95">
+               查看以前的素材庫（${getActiveMaterialBank().length}）
+             </button>
+           </div>`
+        : `<div class="bg-indigo-50 border-2 border-indigo-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+             <div class="flex items-center gap-2.5 text-indigo-950 font-bold text-sm sm:text-base">
+               <span class="text-xl">💡</span>
+               <span>想在共用平板或家裏存取以前的素材庫？先按右方按鈕輸入<strong>班別及學號</strong>，就能隨時載入以前的寫作素材卡！</span>
+             </div>
+             <button data-action="open-student-login" class="min-h-[44px] px-4 rounded-xl bg-indigo-900 text-white font-extrabold text-sm active:scale-95">
+               🔑 登入／取回以前素材庫
+             </button>
+           </div>`;
+
+      const gradeBtns = ['小三', '小四', '小五', '小六'].map((g) => `
+        <button type="button" data-action="select-grade" data-grade="${g}" class="min-h-[54px] rounded-2xl font-extrabold text-lg border-2 transition-all active:scale-95 ${
+          state.grade === g
+            ? 'bg-indigo-900 text-white border-indigo-900 shadow-md'
+            : 'bg-stone-50 text-slate-700 border-stone-200'
+        }">${g}</button>
+      `).join('');
+
+      const genreBtns = ['自動辨識', '記敘文', '描寫文', '說明文'].map((gn) => `
+        <button type="button" data-action="select-genre" data-genre="${gn}" class="min-h-[54px] rounded-2xl font-extrabold text-[17px] border-2 transition-all active:scale-95 ${
+          state.selectedGenre === gn
+            ? 'bg-amber-500 text-indigo-950 border-amber-500 shadow-md'
+            : 'bg-stone-50 text-slate-700 border-stone-200'
+        }">${gn}</button>
+      `).join('');
+
+      let ocrFeedbackHtml = '';
+      if (state.isOcrLoading || state.uploadedPhotos.length > 0 || state.ocrStatusMsg) {
+        const photosHtml = state.uploadedPhotos.length > 0
+          ? `<div class="flex items-center gap-3 overflow-x-auto pb-1">
+               ${state.uploadedPhotos.map((p, i) => `
+                 <div class="relative w-24 h-24 rounded-xl overflow-hidden border-2 border-stone-200 shrink-0">
+                   <img src="${p.previewUrl}" alt="佳作相片 ${i + 1}" class="w-full h-full object-cover" />
+                   <span class="absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-black/65 text-white text-xs font-bold">第 ${i + 1} 頁</span>
+                 </div>
+               `).join('')}
+               <button type="button" data-action="clear-photos" class="min-h-[44px] px-3.5 rounded-xl bg-stone-100 text-slate-600 text-sm font-bold">
+                 清除相片預覽
+               </button>
+             </div>`
+          : '';
+
+        ocrFeedbackHtml = `
+          <div class="mt-4 pt-4 border-t border-stone-100 space-y-3">
+            ${state.isOcrLoading ? `
+              <div class="flex items-center gap-3 p-3.5 rounded-2xl bg-indigo-50 text-indigo-900 font-bold text-base">
+                <span class="inline-block animate-spin text-xl">⏳</span>
+                <span>${escapeHtml(state.ocrStatusMsg)}</span>
+              </div>
+            ` : ''}
+            ${!state.isOcrLoading && state.ocrStatusMsg ? `
+              <div class="p-3.5 rounded-2xl border text-sm sm:text-base font-bold flex items-center justify-between gap-3 ${
+                state.ocrReplacedPrevious ? 'bg-amber-50 border-amber-300 text-amber-950' : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+              }">
+                <span>✅ ${escapeHtml(state.ocrStatusMsg)}</span>
+                <button type="button" data-action="dismiss-ocr-msg" class="min-h-[36px] px-2.5 rounded-lg bg-black/5 text-xs font-extrabold shrink-0">知道了</button>
+              </div>
+            ` : ''}
+            ${photosHtml}
+          </div>
+        `;
+      }
+
+      el.innerHTML = `
+        ${studentWelcomeStrip}
+
+        <!-- 年級與文體選擇 -->
+        <div class="bg-white rounded-3xl p-5 sm:p-6 shadow-xs border border-stone-200/90">
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div>
+              <label class="block text-base font-extrabold text-indigo-950 mb-3 flex items-center gap-2">
+                <span class="w-7 h-7 rounded-full bg-indigo-100 text-indigo-900 inline-flex items-center justify-center text-sm font-black">1</span>
+                選擇你的年級（按香港小學課程分層分析）
+              </label>
+              <div class="grid grid-cols-4 gap-3">${gradeBtns}</div>
+            </div>
+            <div>
+              <label class="block text-base font-extrabold text-indigo-950 mb-3 flex items-center gap-2">
+                <span class="w-7 h-7 rounded-full bg-indigo-100 text-indigo-900 inline-flex items-center justify-center text-sm font-black">2</span>
+                選擇佳作文體
+              </label>
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">${genreBtns}</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 拍攝／上載相片文字辨識 -->
+        <div class="bg-white rounded-3xl p-5 sm:p-6 shadow-xs border border-stone-200/90">
+          <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+            <div class="space-y-1.5 max-w-2xl">
+              <h2 class="text-lg font-extrabold text-indigo-950">
+                📷 拍攝或上傳佳作相片（自動文字辨識）
+              </h2>
+              <p class="text-sm text-slate-600 leading-relaxed">
+                拍下課本、工作紙或優秀範文（支援 1 至 2 張相片）。若下方文字框原本已有文字，新辨識的內容會<strong>自動覆蓋原本的文字</strong>並自動分段。
+              </p>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 shrink-0">
+              <button type="button" data-action="trigger-camera" ${state.isOcrLoading ? 'disabled' : ''} class="min-h-[56px] px-5 rounded-2xl bg-indigo-700 text-white font-extrabold text-[17px] flex items-center justify-center gap-2 shadow-xs active:scale-95 disabled:opacity-60">
+                <span>📷 拍攝佳作相片</span>
+              </button>
+              <button type="button" data-action="trigger-album" ${state.isOcrLoading ? 'disabled' : ''} class="min-h-[56px] px-5 rounded-2xl bg-indigo-50 text-indigo-900 border-2 border-indigo-200 font-extrabold text-[17px] flex items-center justify-center gap-2 active:scale-95 disabled:opacity-60">
+                <span>🖼️ 從相簿選取（1至2張）</span>
+              </button>
+            </div>
+          </div>
+          ${ocrFeedbackHtml}
+        </div>
+
+        <!-- 佳作文字輸入區 -->
+        <div class="bg-white rounded-3xl p-5 sm:p-6 shadow-xs border border-stone-200/90">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <h2 class="text-lg font-extrabold text-indigo-950">
+              📝 佳作內容（可直接輸入或修改相片辨識文字）
+            </h2>
+            <button type="button" data-action="clear-essay" class="min-h-[44px] px-4 rounded-xl bg-stone-100 text-slate-600 font-bold text-sm flex items-center gap-1.5 active:scale-95 ${(state.essayTitle || state.essayContent) ? '' : 'hidden'}" id="clear-essay-btn">
+              🗑️ 清空內容
+            </button>
+          </div>
+
+          <div class="space-y-4">
+            <div>
+              <label class="block text-sm font-bold text-slate-700 mb-1.5">佳作題目（選填）</label>
+              <input
+                id="essay-title-input"
+                type="text"
+                value="${escapeHtml(state.essayTitle)}"
+                placeholder="例如：《一件令我後悔的事》、《熱鬧的街市》"
+                class="w-full min-h-[52px] px-4 rounded-2xl bg-[#FAF8F5] border-2 border-stone-200 text-[19px] font-bold text-indigo-950 focus:outline-none focus:border-indigo-600"
+              />
+            </div>
+
+            <div>
+              <div class="flex items-center justify-between mb-1.5">
+                <label class="text-sm font-bold text-slate-700">佳作正文（保留分段效果更佳）</label>
+                <span id="essay-char-count" class="text-sm font-semibold text-slate-500">目前字數：${charCount} 字</span>
+              </div>
+              <textarea
+                id="essay-content-textarea"
+                rows="9"
+                placeholder="請在此貼上或輸入佳作內容，或使用上方按鈕拍攝佳作相片..."
+                class="w-full p-4 rounded-2xl bg-[#FAF8F5] border-2 border-stone-200 text-[19px] leading-[1.9] text-slate-800 focus:outline-none focus:border-indigo-600 resize-y"
+              >${escapeHtml(state.essayContent)}</textarea>
+            </div>
+
+            <div class="pt-2 flex justify-center">
+              <button
+                type="button"
+                data-action="analyze-essay"
+                ${(state.isAnalyzing || state.isOcrLoading) ? 'disabled' : ''}
+                class="w-full sm:w-auto min-w-[290px] min-h-[60px] px-8 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 text-indigo-950 font-black text-xl flex items-center justify-center gap-3 shadow-lg active:scale-95 disabled:opacity-60 transition-all"
+              >
+                ${state.isAnalyzing
+                  ? `<span class="inline-block animate-spin">⏳</span><span>小老師正在仔細賞析佳作...</span>`
+                  : `<span>✨ 分析佳作優點</span>`
+                }
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+
+      // 綁定輸入框即時同步（不重繪整個 DOM，確保平板中文手寫／倉頡／語音輸入流暢不跳字）
+      const titleInput = document.getElementById('essay-title-input');
+      const contentTextarea = document.getElementById('essay-content-textarea');
+      const countSpan = document.getElementById('essay-char-count');
+      const clearBtn = document.getElementById('clear-essay-btn');
+
+      if (titleInput) {
+        titleInput.addEventListener('input', (e) => {
+          state.essayTitle = e.target.value;
+          if (clearBtn) clearBtn.classList.toggle('hidden', !(state.essayTitle || state.essayContent));
+        });
+      }
+
+      if (contentTextarea) {
+        contentTextarea.addEventListener('input', (e) => {
+          let val = e.target.value;
+          if (val.includes('\\n')) {
+            val = val.replace(/\\r\\n/g, '\n').replace(/\\n\\n/g, '\n\n').replace(/\\n/g, '\n');
+            contentTextarea.value = val;
+          }
+          state.essayContent = val;
+          const cnt = sanitizeEssayText(val).replace(/\s/g, '').length;
+          if (countSpan) countSpan.textContent = `目前字數：${cnt} 字`;
+          if (clearBtn) clearBtn.classList.toggle('hidden', !(state.essayTitle || state.essayContent));
+        });
+      }
+    };
+
+    // 渲染分頁二：佳作互動賞析面板
+    const renderAnalyzeTab = () => {
+      const el = document.getElementById('tab-analyze');
+      if (!state.analysisResult) {
+        el.innerHTML = '';
+        return;
+      }
+
+      const { title, content, grade, detectedGenre, overallComment, structureHighlight, points } = state.analysisResult;
+
+      const visiblePoints = state.categoryFilter === '全部'
+        ? points
+        : points.filter((p) => p.category === state.categoryFilter);
+
+      // 組合原文高亮標示段落
+      const cleanBody = sanitizeEssayText(content);
+      const paragraphs = cleanBody.split(/\n+/).filter((p) => p.trim() !== '');
+
+      const paragraphsHtml = paragraphs.map((para) => {
+        const matches = [];
+        visiblePoints.forEach((pt) => {
+          const q = (pt.quote || '').trim();
+          if (!q) return;
+          const idx = para.indexOf(q);
+          if (idx !== -1) {
+            matches.push({ start: idx, end: idx + q.length, point: pt });
+          }
+        });
+
+        matches.sort((a, b) => a.start - b.start || (b.end - b.start) - (a.end - a.start));
+        const nonOverlapping = [];
+        let lastEnd = 0;
+        for (const m of matches) {
+          if (m.start >= lastEnd) {
+            nonOverlapping.push(m);
+            lastEnd = m.end;
+          }
+        }
+
+        if (nonOverlapping.length === 0) {
+          return `<p class="mb-5 leading-[2.1] text-[19px] text-slate-800 indent-8 tracking-wide">${escapeHtml(para)}</p>`;
+        }
+
+        let htmlParts = '';
+        let cursor = 0;
+        nonOverlapping.forEach((m) => {
+          if (m.start > cursor) {
+            htmlParts += escapeHtml(para.slice(cursor, m.start));
+          }
+          const cfg = CATEGORY_CONFIG[m.point.category] || CATEGORY_CONFIG['修辭手法'];
+          const isSelected = state.activePointId === m.point.id;
+          const collected = isPointCollected(m.point);
+          const hlClass = isSelected ? cfg.highlightActive : cfg.highlight;
+
+          htmlParts += `<span data-action="focus-point" data-point-id="${m.point.id}" class="cursor-pointer rounded px-1 py-0.5 transition-all ${hlClass}">${
+            m.point.isStudentAdded ? '<span class="mr-0.5 text-xs">🌟</span>' : ''
+          }${escapeHtml(para.slice(m.start, m.end))}${
+            collected ? '<span class="ml-1 text-xs">✅</span>' : ''
+          }</span>`;
+          cursor = m.end;
+        });
+
+        if (cursor < para.length) {
+          htmlParts += escapeHtml(para.slice(cursor));
+        }
+
+        return `<p class="mb-5 leading-[2.1] text-[19px] text-slate-800 indent-8 tracking-wide">${htmlParts}</p>`;
+      }).join('');
+
+      // 分類篩選按鈕
+      const dotColors = {
+        '四字詞語': 'bg-amber-500',
+        '修辭手法': 'bg-rose-500',
+        '描寫手法': 'bg-emerald-600',
+        '說明方法': 'bg-sky-600'
+      };
+
+      const filterBtnsHtml = ['全部', '四字詞語', '修辭手法', '描寫手法', '說明方法'].map((cat) => {
+        const count = cat === '全部' ? points.length : points.filter((p) => p.category === cat).length;
+        const isActive = state.categoryFilter === cat;
+        return `
+          <button type="button" data-action="filter-analysis-cat" data-cat="${cat}" class="min-h-[48px] px-4 rounded-2xl font-extrabold text-base flex items-center gap-2 shrink-0 border-2 transition-all active:scale-95 ${
+            isActive ? 'bg-indigo-950 text-white border-indigo-950 shadow-xs' : 'bg-white text-slate-700 border-stone-200'
+          }">
+            ${dotColors[cat] ? `<span class="w-3 h-3 rounded-full ${dotColors[cat]}"></span>` : ''}
+            <span>${cat}</span>
+            <span class="px-2 py-0.5 rounded-full text-xs font-black ${isActive ? 'bg-white/20 text-white' : 'bg-stone-100 text-slate-600'}">${count}</span>
+          </button>
+        `;
+      }).join('');
+
+      // 右側賞析卡片清單
+      const cardsHtml = visiblePoints.length === 0
+        ? `<div class="bg-white rounded-3xl p-8 text-center border border-stone-200 space-y-3">
+             <p class="text-lg font-bold text-slate-600">這篇佳作目前沒有「${escapeHtml(state.categoryFilter)}」類別的項目。</p>
+             <button type="button" data-action="open-custom-analysis" class="min-h-[48px] px-5 rounded-2xl bg-amber-400 text-indigo-950 font-extrabold text-base inline-flex items-center gap-2 active:scale-95">
+               ✨ 自己找找看並新增分析
+             </button>
+           </div>`
+        : visiblePoints.map((pt) => {
+            const cfg = CATEGORY_CONFIG[pt.category] || CATEGORY_CONFIG['修辭手法'];
+            const isFocused = state.activePointId === pt.id;
+            const collected = isPointCollected(pt);
+            const displayTech = formatTechniqueBySettings(pt.category, pt.technique, grade, state.settings);
+
+            return `
+              <div id="card-${pt.id}" data-action="select-card" data-point-id="${pt.id}" class="rounded-3xl p-5 bg-white border-2 transition-all cursor-pointer ${
+                isFocused ? 'border-indigo-700 ring-4 ring-indigo-100 shadow-md' : 'border-stone-200/90 shadow-xs'
+              }">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="px-3 py-1 rounded-xl text-white font-extrabold text-sm ${cfg.badgeBg}">
+                      ${pt.category === '四字詞語' ? '四字詞語' : `${escapeHtml(pt.category)} ‧ ${escapeHtml(displayTech)}`}
+                    </span>
+                    ${pt.category === '四字詞語' && displayTech && displayTech !== '四字詞語'
+                      ? `<span class="px-3 py-1 rounded-xl bg-amber-100 text-amber-950 font-black text-base">${escapeHtml(displayTech)}</span>`
+                      : ''
+                    }
+                    ${pt.isStudentAdded
+                      ? `<span class="px-3 py-1 rounded-xl bg-indigo-100 text-indigo-900 border border-indigo-300 font-extrabold text-xs sm:text-sm">🌟 自主發現</span>`
+                      : ''
+                    }
+                  </div>
+                  ${collected
+                    ? `<span class="px-3 py-1 rounded-xl bg-emerald-100 text-emerald-800 border border-emerald-300 font-extrabold text-sm">✅ 已收入素材庫</span>`
+                    : ''
+                  }
+                </div>
+
+                <div class="p-3.5 rounded-2xl border mb-3 ${cfg.lightCard}">
+                  <p class="text-[19px] font-bold text-slate-900 leading-relaxed">「${escapeHtml(pt.quote)}」</p>
+                </div>
+
+                <div class="mb-4 text-[17px] text-slate-700 leading-relaxed">
+                  <span class="font-extrabold text-indigo-950">💡 小老師賞析：</span>${escapeHtml(pt.appreciation)}
+                </div>
+
+                <div class="flex items-center justify-end">
+                  ${collected
+                    ? `<button type="button" data-action="switch-tab" data-tab="bank" class="min-h-[48px] px-5 rounded-2xl bg-emerald-50 text-emerald-800 border-2 border-emerald-200 font-extrabold text-base flex items-center gap-2 active:scale-95">
+                         📚 前往素材庫查看
+                       </button>`
+                    : `<button type="button" data-action="open-quiz" data-point-id="${pt.id}" class="w-full sm:w-auto min-h-[50px] px-6 rounded-2xl bg-indigo-900 text-white font-extrabold text-[17px] flex items-center justify-center gap-2 shadow-xs active:scale-95">
+                         <span>🎯 答問題・收入素材庫</span>
+                         <span>➔</span>
+                       </button>`
+                  }
+                </div>
+              </div>
+            `;
+          }).join('');
+
+      el.innerHTML = `
+        <!-- 總評卡片 -->
+        <div class="bg-white rounded-3xl p-5 shadow-xs border border-stone-200/90">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+            <div class="flex flex-wrap items-center gap-2.5">
+              <span class="px-3.5 py-1.5 rounded-xl bg-indigo-900 text-white font-extrabold text-sm">${escapeHtml(grade)}程度</span>
+              <span class="px-3.5 py-1.5 rounded-xl bg-amber-400 text-indigo-950 font-extrabold text-sm">文體：${escapeHtml(detectedGenre)}</span>
+              <h2 class="text-xl sm:text-2xl font-black text-indigo-950 ml-1">《${escapeHtml(title)}》</h2>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2.5">
+              <button type="button" data-action="open-custom-analysis" class="min-h-[48px] px-5 rounded-2xl bg-gradient-to-r from-amber-400 to-orange-400 text-indigo-950 font-black text-base flex items-center gap-2 shadow-xs active:scale-95">
+                <span>✨ 我也來找佳句（新增我的分析）</span>
+              </button>
+              <button type="button" data-action="switch-tab" data-tab="input" class="min-h-[48px] px-4 rounded-2xl bg-stone-100 text-slate-700 font-bold text-sm flex items-center gap-1.5 active:scale-95">
+                ✏️ 修改原文／換一篇
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-[16px]">
+            <div class="p-3.5 rounded-2xl bg-indigo-50/70 border border-indigo-100 text-slate-800 leading-relaxed">
+              <span class="font-extrabold text-indigo-950">👩‍🏫 小老師總評：</span>${escapeHtml(overallComment)}
+            </div>
+            ${structureHighlight ? `
+              <div class="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-200/80 text-slate-800 leading-relaxed">
+                <span class="font-extrabold text-amber-950">🧩 篇章結構亮點：</span>${escapeHtml(structureHighlight)}
+              </div>
+            ` : ''}
+          </div>
+        </div>
+
+        <!-- 分類篩選列 -->
+        <div class="flex items-center gap-2.5 overflow-x-auto pb-1">
+          ${filterBtnsHtml}
+        </div>
+
+        <!-- 左右對照區 -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div class="lg:col-span-6 lg:sticky lg:top-24 bg-white rounded-3xl p-6 sm:p-7 shadow-xs border border-stone-200/90">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-4 mb-4 border-b border-stone-100">
+              <span class="text-sm font-extrabold text-slate-500">📖 原文分析標示（點選色塊佳句可對照右側分析卡）</span>
+              <div class="flex flex-wrap items-center gap-2 text-xs font-bold">
+                <span class="px-2 py-0.5 rounded bg-amber-200 text-amber-950">四字詞語</span>
+                <span class="px-2 py-0.5 rounded bg-rose-200 text-rose-950">修辭</span>
+                <span class="px-2 py-0.5 rounded bg-emerald-200 text-emerald-950">描寫</span>
+                <span class="px-2 py-0.5 rounded bg-sky-200 text-sky-950">說明</span>
+              </div>
+            </div>
+
+            <div class="mb-5 p-3 rounded-2xl bg-amber-50/80 border border-amber-200 flex items-center justify-between gap-2">
+              <span class="text-xs sm:text-sm font-bold text-amber-950">👀 發現文中其他好詞佳句？可選取字句或直接按右方按鈕加入自己的分析！</span>
+              <button type="button" data-action="open-custom-analysis" class="min-h-[40px] px-3.5 rounded-xl bg-amber-400 text-indigo-950 font-extrabold text-xs sm:text-sm shrink-0 active:scale-95">
+                ＋ 新增分析
+              </button>
+            </div>
+
+            <h3 class="text-2xl font-black text-center text-indigo-950 mb-5">${escapeHtml(title)}</h3>
+            <div class="max-h-[60vh] overflow-y-auto pr-2">${paragraphsHtml}</div>
+          </div>
+
+          <div class="lg:col-span-6 space-y-4">
+            ${cardsHtml}
+          </div>
+        </div>
+      `;
+    };
+
+    // 渲染分頁三：我的寫作素材庫（支援跨裝置登入取回、匯入／匯出備份檔、列印溫習紙）
+    const renderBankTab = () => {
+      const el = document.getElementById('tab-bank');
+      const materialBank = getActiveMaterialBank();
+
+      const counts = { total: materialBank.length, '四字詞語': 0, '修辭手法': 0, '描寫手法': 0, '說明方法': 0 };
+      materialBank.forEach((m) => {
+        if (counts[m.category] !== undefined) counts[m.category]++;
+      });
+
+      let badge = { title: '寫作新星', icon: '🌱', desc: '開始收集你的第一張寫作素材卡吧！' };
+      if (counts.total >= 15) {
+        badge = { title: '小作家大師', icon: '👑', desc: '太厲害了！你已累積豐富的寫作寶庫！' };
+      } else if (counts.total >= 8) {
+        badge = { title: '修辭小達人', icon: '🌟', desc: `再收集 ${15 - counts.total} 張即可晉升「小作家大師」！` };
+      } else if (counts.total >= 3) {
+        badge = { title: '佳句獵人', icon: '🏅', desc: `再收集 ${8 - counts.total} 張即可晉升「修辭小達人」！` };
+      } else if (counts.total > 0) {
+        badge = { title: '寫作新星', icon: '🌱', desc: `再收集 ${3 - counts.total} 張即可晉升「佳句獵人」！` };
+      }
+
+      const filteredItems = materialBank.filter((item) => {
+        if (state.bankGenreFilter !== '全部' && item.genre !== state.bankGenreFilter) return false;
+        if (state.bankCategoryFilter !== '全部' && item.category !== state.bankCategoryFilter) return false;
+        if (state.bankSearchQuery.trim()) {
+          const q = state.bankSearchQuery.trim().toLowerCase();
+          const displayTech = formatTechniqueBySettings(item.category, item.rawTechnique || item.technique, item.grade || state.grade, state.settings);
+          return (
+            (item.quote || '').toLowerCase().includes(q) ||
+            (displayTech || '').toLowerCase().includes(q) ||
+            (item.sourceTitle || '').toLowerCase().includes(q) ||
+            (item.studentSentence || '').toLowerCase().includes(q)
+          );
+        }
+        return true;
+      });
+
+      // 學生雲端帳戶與備份存取橫幅
+      const syncCardHtml = `
+        <div class="no-print bg-gradient-to-r from-indigo-950 to-indigo-900 text-white rounded-3xl p-5 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div class="space-y-1">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="px-3 py-0.5 rounded-full bg-amber-400 text-indigo-950 font-black text-xs">跨課堂素材庫同步</span>
+              <h3 class="text-lg font-extrabold">
+                ${state.studentProfile
+                  ? `🎓 ${escapeHtml(state.studentProfile.className)}班 ${escapeHtml(state.studentProfile.studentNo)}號 ${escapeHtml(state.studentProfile.displayName)} 的專屬素材庫`
+                  : '🔑 登入班別學號，隨時在不同平板存取以前的素材庫'
+                }
+              </h3>
+            </div>
+            <p class="text-xs sm:text-sm text-indigo-200 leading-relaxed">
+              ${state.studentProfile
+                ? '你的素材卡已自動同步至雲端帳戶；你亦可下載備份檔到雲端硬碟或平板「檔案」永久保存。'
+                : '在 Google 協作平台使用時，只要按「班別學號登入」或「載入備份檔」，就能立即取回以前收集的所有素材卡！'
+              }
+            </p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+            <button type="button" data-action="open-student-login" class="min-h-[46px] px-4 rounded-xl bg-amber-400 text-indigo-950 font-black text-sm flex items-center gap-1.5 active:scale-95">
+              <span>🔑 ${state.studentProfile ? '切換學生帳戶' : '班別學號登入'}</span>
+            </button>
+            <button type="button" data-action="export-backup" class="min-h-[46px] px-4 rounded-xl bg-white/15 text-white border border-white/25 font-extrabold text-sm flex items-center gap-1.5 active:scale-95">
+              <span>💾 下載備份檔</span>
+            </button>
+            <button type="button" data-action="trigger-import-backup" class="min-h-[46px] px-4 rounded-xl bg-white/15 text-white border border-white/25 font-extrabold text-sm flex items-center gap-1.5 active:scale-95">
+              <span>📂 載入以前備份檔</span>
+            </button>
+          </div>
+        </div>
+      `;
+
+      const cardsGridHtml = materialBank.length === 0
+        ? `<div class="no-print bg-white rounded-3xl p-10 text-center border border-stone-200 space-y-4">
+             <div class="text-5xl">🏆</div>
+             <h3 class="text-xl font-black text-indigo-950">你的寫作素材庫暫時還是空的！</h3>
+             <p class="text-base text-slate-600 max-w-lg mx-auto leading-relaxed">
+               如果你以前已經收集過素材卡，請按上方<strong>「🔑 班別學號登入」</strong>或<strong>「📂 載入以前備份檔」</strong>取回；或者立即去賞析佳作收集新卡片！
+             </p>
+             <div class="flex flex-wrap items-center justify-center gap-3 pt-1">
+               <button type="button" data-action="open-student-login" class="min-h-[50px] px-6 rounded-2xl bg-amber-400 text-indigo-950 font-black text-base active:scale-95">
+                 🔑 取回以前的素材庫
+               </button>
+               <button type="button" data-action="switch-tab" data-tab="input" class="min-h-[50px] px-6 rounded-2xl bg-indigo-900 text-white font-extrabold text-base active:scale-95">
+                 ✨ 立即去賞析佳作
+               </button>
+             </div>
+           </div>`
+        : filteredItems.length === 0
+        ? `<div class="no-print bg-white rounded-3xl p-8 text-center border border-stone-200">
+             <p class="text-lg font-bold text-slate-600">找不到符合篩選條件的素材卡，試試重設篩選或搜尋字眼吧！</p>
+           </div>`
+        : `<div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+             ${filteredItems.map((item) => {
+               const cfg = CATEGORY_CONFIG[item.category] || CATEGORY_CONFIG['修辭手法'];
+               const displayTech = formatTechniqueBySettings(item.category, item.rawTechnique || item.technique, item.grade || state.grade, state.settings);
+               const isEditing = state.editingNoteId === item.id;
+
+               return `
+                 <div class="print-card bg-white rounded-3xl p-5 shadow-xs border-2 border-stone-200/90 flex flex-col justify-between">
+                   <div>
+                     <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                       <div class="flex flex-wrap items-center gap-2">
+                         <span class="px-3 py-1 rounded-xl text-white font-extrabold text-sm ${cfg.badgeBg}">
+                           ${item.category === '四字詞語' ? '四字詞語' : `${escapeHtml(item.category)} ‧ ${escapeHtml(displayTech)}`}
+                         </span>
+                         <span class="px-2.5 py-1 rounded-lg bg-stone-100 text-slate-700 font-bold text-xs">${escapeHtml(item.genre || '佳作')}</span>
+                         ${item.isStudentAdded ? `<span class="px-2.5 py-1 rounded-lg bg-indigo-100 text-indigo-900 font-extrabold text-xs">🌟 自主發現</span>` : ''}
+                       </div>
+                       <span class="text-xs font-bold text-slate-500">來源：《${escapeHtml(item.sourceTitle)}》</span>
+                     </div>
+
+                     <div class="p-3.5 rounded-2xl border mb-3 ${cfg.lightCard}">
+                       <p class="text-[19px] font-extrabold text-slate-900 leading-relaxed">「${escapeHtml(item.quote)}」</p>
+                     </div>
+
+                     <p class="text-[16px] text-slate-700 leading-relaxed mb-4">
+                       <span class="font-extrabold text-indigo-950">賞析重點：</span>${escapeHtml(item.appreciation)}
+                     </p>
+
+                     <div class="p-3.5 rounded-2xl bg-indigo-50/60 border border-indigo-100 mb-3">
+                       <div class="flex items-center justify-between mb-1.5">
+                         <span class="text-sm font-extrabold text-indigo-950">✍️ 我的造句筆記</span>
+                         ${!isEditing ? `
+                           <button type="button" data-action="start-edit-note" data-item-id="${item.id}" class="no-print min-h-[36px] px-3 rounded-lg bg-white text-indigo-800 border border-indigo-200 text-xs font-extrabold active:scale-95">
+                             ${item.studentSentence ? '編輯造句' : '新增造句'}
+                           </button>
+                         ` : ''}
+                       </div>
+
+                       ${isEditing ? `
+                         <div class="no-print space-y-2 mt-2">
+                           <textarea id="edit-note-textarea-${item.id}" rows="2" placeholder="試試運用這個寫作技巧或四字詞語造一個句子..." class="w-full p-3 rounded-xl bg-white border-2 border-indigo-300 text-base text-slate-800 focus:outline-none focus:border-indigo-600">${escapeHtml(state.editingNoteText)}</textarea>
+                           <div class="flex items-center justify-end gap-2">
+                             <button type="button" data-action="cancel-edit-note" class="min-h-[42px] px-3.5 rounded-xl bg-stone-200 text-slate-700 font-bold text-sm">取消</button>
+                             <button type="button" data-action="save-edit-note" data-item-id="${item.id}" class="min-h-[42px] px-4 rounded-xl bg-indigo-900 text-white font-bold text-sm">儲存造句</button>
+                           </div>
+                         </div>
+                       ` : item.studentSentence ? `
+                         <p class="text-[17px] font-semibold text-indigo-950 leading-relaxed">${escapeHtml(item.studentSentence)}</p>
+                       ` : `
+                         <p class="text-sm text-slate-500">（尚未填寫造句練習，點擊右上角「新增造句」試試自己寫一句吧！）</p>
+                       `}
+                     </div>
+                   </div>
+
+                   <div class="no-print pt-2 flex items-center justify-end">
+                     ${state.deleteConfirmId === item.id ? `
+                       <div class="flex items-center gap-2 bg-rose-50 px-3 py-1.5 rounded-xl border border-rose-200">
+                         <span class="text-xs font-extrabold text-rose-900">確定要刪除這張素材卡嗎？</span>
+                         <button type="button" data-action="confirm-delete-item" data-item-id="${item.id}" class="min-h-[36px] px-3 rounded-lg bg-rose-600 text-white text-xs font-extrabold">確定刪除</button>
+                         <button type="button" data-action="cancel-delete-item" class="min-h-[36px] px-2.5 rounded-lg bg-white text-slate-700 border border-stone-200 text-xs font-bold">保留</button>
+                       </div>
+                     ` : `
+                       <button type="button" data-action="ask-delete-item" data-item-id="${item.id}" class="min-h-[40px] px-3 rounded-xl text-slate-400 hover:text-rose-600 text-xs font-bold">
+                         🗑️ 移除卡片
+                       </button>
+                     `}
+                   </div>
+                 </div>
+               `;
+             }).join('')}
+           </div>`;
+
+      el.innerHTML = `
+        <!-- 列印專用頁首 -->
+        <div class="hidden print-only mb-6 pb-4 border-b-2 border-slate-800">
+          <div class="flex items-center justify-between">
+            <div>
+              <h1 class="text-2xl font-black">我的中文寫作素材溫習紙</h1>
+              <p class="text-sm text-slate-600 mt-1">
+                小作家等級：${badge.icon} ${badge.title} ｜ 共收集 ${counts.total} 項寫作佳句與技巧
+              </p>
+            </div>
+            <div class="text-right text-sm text-slate-700">
+              <p>姓名：${state.studentProfile?.displayName ? escapeHtml(state.studentProfile.displayName) : '__________________'}</p>
+              <p class="mt-1">班別：${state.studentProfile ? `${escapeHtml(state.studentProfile.className)}（${escapeHtml(state.studentProfile.studentNo)}）` : '______（　　）'}</p>
+            </div>
+          </div>
+        </div>
+
+        ${syncCardHtml}
+
+        <!-- 等級與統計 -->
+        <div class="no-print bg-white rounded-3xl p-5 sm:p-6 shadow-xs border border-stone-200/90">
+          <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+            <div class="flex items-center gap-4">
+              <div class="w-16 h-16 rounded-2xl bg-amber-100 border-2 border-amber-300 flex items-center justify-center text-3xl shrink-0">
+                ${badge.icon}
+              </div>
+              <div>
+                <span class="text-xs font-extrabold px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-900">小作家等級徽章</span>
+                <h2 class="text-2xl font-black text-indigo-950 mt-0.5">${badge.title}</h2>
+                <p class="text-sm text-slate-600 font-medium">${badge.desc}</p>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 flex-1 lg:max-w-2xl">
+              <div class="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-center">
+                <div class="text-2xl font-black text-amber-900">${counts['四字詞語']}</div>
+                <div class="text-xs font-extrabold text-amber-800 mt-0.5">四字詞語</div>
+              </div>
+              <div class="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-center">
+                <div class="text-2xl font-black text-rose-900">${counts['修辭手法']}</div>
+                <div class="text-xs font-extrabold text-rose-800 mt-0.5">修辭手法</div>
+              </div>
+              <div class="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-center">
+                <div class="text-2xl font-black text-emerald-900">${counts['描寫手法']}</div>
+                <div class="text-xs font-extrabold text-emerald-800 mt-0.5">描寫手法</div>
+              </div>
+              <div class="p-3.5 rounded-2xl bg-sky-50 border border-sky-200 text-center">
+                <div class="text-2xl font-black text-sky-900">${counts['說明方法']}</div>
+                <div class="text-xs font-extrabold text-sky-800 mt-0.5">說明方法</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 篩選、搜尋與列印 -->
+        <div class="no-print bg-white rounded-3xl p-5 shadow-xs border border-stone-200/90 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-sm font-extrabold text-slate-500 mr-1">文體：</span>
+              ${['全部', '記敘文', '描寫文', '說明文'].map((g) => `
+                <button type="button" data-action="filter-bank-genre" data-genre="${g}" class="min-h-[44px] px-3.5 rounded-xl font-bold text-sm ${
+                  state.bankGenreFilter === g ? 'bg-indigo-900 text-white' : 'bg-stone-100 text-slate-700'
+                }">${g}</button>
+              `).join('')}
+            </div>
+
+            <button type="button" data-action="print-bank" ${filteredItems.length === 0 ? 'disabled' : ''} class="min-h-[48px] px-5 rounded-2xl bg-amber-500 text-indigo-950 font-extrabold text-base flex items-center gap-2 shadow-xs active:scale-95 disabled:opacity-50">
+              🖨️ 列印素材溫習紙
+            </button>
+          </div>
+
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 pt-2 border-t border-stone-100">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-sm font-extrabold text-slate-500 mr-1">類別：</span>
+              ${['全部', '四字詞語', '修辭手法', '描寫手法', '說明方法'].map((c) => `
+                <button type="button" data-action="filter-bank-cat" data-cat="${c}" class="min-h-[44px] px-3.5 rounded-xl font-bold text-sm ${
+                  state.bankCategoryFilter === c ? 'bg-amber-400 text-indigo-950' : 'bg-stone-100 text-slate-700'
+                }">${c}</button>
+              `).join('')}
+            </div>
+
+            <div class="relative flex-1 md:max-w-xs">
+              <input
+                id="bank-search-input"
+                type="text"
+                value="${escapeHtml(state.bankSearchQuery)}"
+                placeholder="🔍 搜尋佳句、技巧或造句..."
+                class="w-full min-h-[46px] px-4 rounded-xl bg-[#FAF8F5] border border-stone-200 text-base focus:outline-none focus:border-indigo-600"
+              />
+            </div>
+          </div>
+        </div>
+
+        ${cardsGridHtml}
+      `;
+
+      const searchInput = document.getElementById('bank-search-input');
+      if (searchInput) {
+        searchInput.addEventListener('input', (e) => {
+          state.bankSearchQuery = e.target.value;
+          const pos = e.target.selectionStart;
+          renderBankTab();
+          const newSearch = document.getElementById('bank-search-input');
+          if (newSearch) {
+            newSearch.focus();
+            newSearch.setSelectionRange(pos, pos);
+          }
+        });
+      }
+
+      if (state.editingNoteId) {
+        const noteTa = document.getElementById(`edit-note-textarea-${state.editingNoteId}`);
+        if (noteTa) {
+          noteTa.addEventListener('input', (e) => {
+            state.editingNoteText = e.target.value;
+          });
+        }
+      }
+    };
+
+    // ==========================================
+    // 13. 彈出視窗渲染（學生登入、自主分析、選擇題闖關、教師及協作平台設定）
+    // ==========================================
+    const renderModal = () => {
+      const container = document.getElementById('modal-container');
+      if (!state.activeModal) {
+        container.innerHTML = '';
+        return;
+      }
+
+      // 視窗 A：學生班別學號登入／存取以前素材庫
+      if (state.activeModal === 'studentLogin') {
+        const { gradeNum, classLetter, studentNo, pin, studentName, isSubmitting, feedbackMsg } = state.loginForm;
+
+        container.innerHTML = `
+          <div class="fixed inset-0 z-50 bg-indigo-950/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+            <div class="w-full max-w-xl bg-white rounded-3xl shadow-2xl border-2 border-amber-200 overflow-hidden my-4">
+              <div class="bg-indigo-950 text-white px-6 py-4 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                  <span class="text-xl">🔑</span>
+                  <h3 class="text-lg sm:text-xl font-extrabold">學生登入（存取以前的寫作素材庫）</h3>
+                </div>
+                <button type="button" data-action="close-modal" class="min-h-[44px] min-w-[44px] rounded-xl bg-white/10 text-white font-black">✕</button>
+              </div>
+
+              <div class="p-5 sm:p-6 space-y-5 max-h-[82vh] overflow-y-auto">
+                <p class="text-sm sm:text-base text-slate-700 leading-relaxed bg-amber-50 border border-amber-200 p-3.5 rounded-2xl font-medium">
+                  在 Google 協作平台使用時，只要選擇你的<strong>班別、學號及 4 位數字小暗號</strong>，不論在課室哪一部平板電腦或在家中打開，都能立即載入你以前收集的寫作素材庫！
+                </p>
+
+                <!-- 1. 點選年級與班別（免打字觸控按鈕） -->
+                <div class="space-y-2">
+                  <label class="block text-sm font-extrabold text-indigo-950">1. 選擇年級與班別</label>
+                  <div class="grid grid-cols-4 gap-2">
+                    ${['3', '4', '5', '6'].map((gn) => `
+                      <button type="button" data-action="login-pick-grade" data-val="${gn}" class="min-h-[46px] rounded-xl font-extrabold text-base border-2 ${
+                        gradeNum === gn ? 'bg-indigo-900 text-white border-indigo-900' : 'bg-stone-50 text-slate-700 border-stone-200'
+                      }">小${{ '3': '三', '4': '四', '5': '五', '6': '六' }[gn]}（${gn}年級）</button>
+                    `).join('')}
+                  </div>
+                  <div class="grid grid-cols-6 gap-2 pt-1">
+                    ${['A', 'B', 'C', 'D', 'E', 'F'].map((cl) => `
+                      <button type="button" data-action="login-pick-class" data-val="${cl}" class="min-h-[46px] rounded-xl font-black text-base border-2 ${
+                        classLetter === cl ? 'bg-amber-400 text-indigo-950 border-amber-500' : 'bg-stone-50 text-slate-700 border-stone-200'
+                      }">${cl}班</button>
+                    `).join('')}
+                  </div>
+                </div>
+
+                <!-- 2. 學號與 4位小暗號 -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label class="block text-sm font-extrabold text-indigo-950 mb-1.5">2. 輸入學號（1 至 60）</label>
+                    <input id="login-student-no" type="number" inputmode="numeric" min="1" max="60" value="${escapeHtml(studentNo)}" placeholder="例如：12" class="w-full min-h-[52px] px-4 rounded-2xl bg-[#FAF8F5] border-2 border-stone-200 text-xl font-black text-indigo-950 focus:outline-none focus:border-indigo-600" />
+                  </div>
+                  <div>
+                    <label class="block text-sm font-extrabold text-indigo-950 mb-1.5">3. 你的 4 位數字小暗號</label>
+                    <input id="login-pin" type="password" inputmode="numeric" maxlength="4" value="${escapeHtml(pin)}" placeholder="4 位數字（如 1234）" class="w-full min-h-[52px] px-4 rounded-2xl bg-[#FAF8F5] border-2 border-stone-200 text-xl font-black text-indigo-950 tracking-widest focus:outline-none focus:border-indigo-600" />
+                  </div>
+                </div>
+
+                <div>
+                  <label class="block text-sm font-extrabold text-indigo-950 mb-1.5">4. 你的中文姓名（選填，方便列印溫習紙）</label>
+                  <input id="login-name" type="text" value="${escapeHtml(studentName)}" placeholder="例如：陳小明" class="w-full min-h-[48px] px-4 rounded-2xl bg-[#FAF8F5] border-2 border-stone-200 text-base font-bold text-indigo-950 focus:outline-none focus:border-indigo-600" />
+                </div>
+
+                ${feedbackMsg ? `
+                  <div class="p-3.5 rounded-2xl bg-rose-50 border border-rose-300 text-rose-900 text-sm font-extrabold">
+                    ⚠️ ${escapeHtml(feedbackMsg)}
+                  </div>
+                ` : ''}
+
+                <div class="flex flex-wrap items-center justify-between gap-3 pt-2">
+                  ${state.studentProfile ? `
+                    <button type="button" data-action="student-logout" class="min-h-[48px] px-4 rounded-2xl bg-rose-50 text-rose-800 border border-rose-200 font-extrabold text-sm">
+                      登出目前學生帳戶
+                    </button>
+                  ` : '<div></div>'}
+
+                  <div class="flex items-center gap-2.5 ml-auto">
+                    <button type="button" data-action="close-modal" class="min-h-[50px] px-5 rounded-2xl bg-stone-100 text-slate-700 font-bold text-base">取消</button>
+                    <button type="button" data-action="submit-student-login" ${isSubmitting ? 'disabled' : ''} class="min-h-[52px] px-7 rounded-2xl bg-indigo-900 text-white font-black text-base shadow-md active:scale-95 disabled:opacity-60">
+                      ${isSubmitting ? '正在連接雲端素材庫...' : `登入／開啟 ${gradeNum}${classLetter}班 素材庫`}
+                    </button>
+                  </div>
+                </div>
+
+                <!-- 備份檔還原區 -->
+                <div class="pt-4 border-t border-stone-200 flex flex-wrap items-center justify-between gap-3">
+                  <span class="text-xs sm:text-sm font-bold text-slate-600">📂 亦有以前下載的素材庫備份檔？</span>
+                  <button type="button" data-action="trigger-import-backup" class="min-h-[44px] px-4 rounded-xl bg-stone-100 text-indigo-900 border border-stone-300 font-extrabold text-sm active:scale-95">
+                    從平板載入備份檔
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+
+        document.getElementById('login-student-no')?.addEventListener('input', (e) => { state.loginForm.studentNo = e.target.value; });
+        document.getElementById('login-pin')?.addEventListener('input', (e) => { state.loginForm.pin = e.target.value.replace(/\D/g, '').slice(0, 4); e.target.value = state.loginForm.pin; });
+        document.getElementById('login-name')?.addEventListener('input', (e) => { state.loginForm.studentName = e.target.value; });
+        return;
+      }
+
+      // 視窗 B：學生自主新增寫作技巧分析（三步點選，無須填寫理據）
+      if (state.activeModal === 'customAnalysis' && state.analysisResult) {
+        const { quote, category, technique, isVerifying, feedback } = state.customModal;
+        const clausesByPara = splitEssayIntoClauses(state.analysisResult.content);
+        const techChips = getTechniqueChipsByCategory(category, state.analysisResult.grade, state.settings);
+
+        let bodyHtml = '';
+        if (feedback?.status === 'correct' && feedback.createdPoint) {
+          bodyHtml = `
+            <div class="relative py-3 space-y-5">
+              ${renderCelebrationHtml()}
+              <div class="p-6 rounded-3xl bg-emerald-50 border-2 border-emerald-400 space-y-4">
+                <div class="flex items-start gap-3.5">
+                  <div class="w-12 h-12 rounded-2xl bg-emerald-600 text-white flex items-center justify-center text-2xl shrink-0">🌟</div>
+                  <div class="space-y-1">
+                    <span class="inline-block px-3 py-0.5 rounded-full bg-emerald-200 text-emerald-950 text-xs font-black">小老師批改：分析完全正確！</span>
+                    <h4 class="text-xl font-black text-emerald-950">成功加入佳作分析標示！</h4>
+                    <p class="text-[17px] text-emerald-900 leading-relaxed">${escapeHtml(feedback.message)}</p>
+                  </div>
+                </div>
+
+                <div class="p-4 rounded-2xl bg-white border border-emerald-200 space-y-2">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="px-3 py-1 rounded-xl bg-indigo-900 text-white text-xs font-extrabold">${escapeHtml(feedback.createdPoint.category)} ‧ ${escapeHtml(technique)}</span>
+                    <span class="px-2.5 py-1 rounded-xl bg-amber-100 text-amber-950 text-xs font-extrabold">🌟 自主發現</span>
+                  </div>
+                  <p class="text-[18px] font-extrabold text-slate-900">「${escapeHtml(feedback.createdPoint.quote)}」</p>
+                  <p class="text-[15px] text-slate-700 leading-relaxed"><strong class="text-indigo-950">💡 小老師賞析：</strong>${escapeHtml(feedback.createdPoint.appreciation)}</p>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                  <button type="button" data-action="custom-go-quiz" class="min-h-[54px] px-5 rounded-2xl bg-indigo-900 text-white font-extrabold text-base flex items-center justify-center gap-2 shadow-md active:scale-95">
+                    🎯 立即答選擇題・收入素材庫 ➔
+                  </button>
+                  <button type="button" data-action="close-modal" class="min-h-[54px] px-5 rounded-2xl bg-white text-emerald-900 border-2 border-emerald-300 font-extrabold text-base active:scale-95">
+                    ✓ 返回佳作繼續賞析
+                  </button>
+                </div>
+              </div>
+            </div>
+          `;
+        } else {
+          const isExactMatch = quote.trim() && state.analysisResult.content.includes(quote.trim());
+
+          bodyHtml = `
+            <!-- 步驟 1：點選分句 -->
+            <div class="space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <label class="text-base font-extrabold text-indigo-950 flex items-center gap-2">
+                  <span class="w-7 h-7 rounded-full bg-amber-400 text-indigo-950 inline-flex items-center justify-center text-sm font-black">1</span>
+                  <span>點選佳作中的句子或詞語（點選相鄰分句可自動合併）</span>
+                </label>
+                ${quote ? `<button type="button" data-action="custom-clear-quote" class="min-h-[38px] px-3 rounded-xl bg-stone-100 text-slate-600 text-xs font-extrabold">重新選取</button>` : ''}
+              </div>
+
+              <div class="max-h-48 overflow-y-auto p-3.5 rounded-2xl bg-[#FAF8F5] border-2 border-stone-200 space-y-3">
+                ${clausesByPara.map((clauses, pIdx) => `
+                  <div class="flex flex-wrap gap-2 pb-2 border-b border-stone-200/60 last:border-b-0 last:pb-0">
+                    <span class="text-xs font-extrabold text-slate-400 self-center mr-1">第${pIdx + 1}段</span>
+                    ${clauses.map((c) => {
+                      const selected = quote && (quote === c || quote.includes(c));
+                      return `<button type="button" data-action="custom-tap-clause" data-clause="${escapeHtml(c)}" class="min-h-[44px] px-3 py-1.5 rounded-xl text-left text-[16px] font-semibold border transition-all active:scale-95 ${
+                        selected ? 'bg-amber-300 border-amber-600 text-indigo-950 font-extrabold' : 'bg-white border-stone-200 text-slate-800'
+                      }">${escapeHtml(c)}</button>`;
+                    }).join('')}
+                  </div>
+                `).join('')}
+              </div>
+
+              <div class="space-y-1.5">
+                <div class="flex flex-wrap items-center justify-between gap-1 text-xs font-bold text-slate-600">
+                  <span>👆 已選取的原文摘錄（如分析「四字詞語」，可在框內刪去前後多餘字詞）：</span>
+                  ${quote ? `<span class="${isExactMatch ? 'text-emerald-700 font-extrabold' : 'text-rose-600 font-extrabold'}">${isExactMatch ? '✓ 與原文完全吻合' : '⚠ 字句與原文不符，請重新點選上方分句'}</span>` : ''}
+                </div>
+                <input id="custom-quote-input" type="text" value="${escapeHtml(quote)}" placeholder="請先在上方點選佳作分句..." class="w-full min-h-[52px] px-4 rounded-2xl bg-white border-2 border-indigo-200 text-[18px] font-bold text-indigo-950 focus:outline-none focus:border-indigo-700" />
+              </div>
+            </div>
+
+            <!-- 步驟 2：選擇分析類別 -->
+            <div class="space-y-2.5">
+              <label class="text-base font-extrabold text-indigo-950 flex items-center gap-2">
+                <span class="w-7 h-7 rounded-full bg-amber-400 text-indigo-950 inline-flex items-center justify-center text-sm font-black">2</span>
+                <span>選擇分析類別：這句屬於哪一類寫作優點？</span>
+              </label>
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                ${['四字詞語', '修辭手法', '描寫手法', '說明方法'].map((cat) => {
+                  const cfg = CATEGORY_CONFIG[cat];
+                  return `<button type="button" data-action="custom-pick-cat" data-cat="${cat}" class="min-h-[50px] px-3 rounded-2xl font-extrabold text-base border-2 transition-all active:scale-95 ${
+                    category === cat ? `${cfg.badgeBg} text-white border-transparent shadow-xs` : 'bg-stone-50 text-slate-700 border-stone-200'
+                  }">${cat}</button>`;
+                }).join('')}
+              </div>
+            </div>
+
+            <!-- 步驟 3：點選具體寫作技巧 -->
+            ${category !== '四字詞語' ? `
+              <div class="space-y-2.5">
+                <label class="text-base font-extrabold text-indigo-950 flex items-center gap-2">
+                  <span class="w-7 h-7 rounded-full bg-amber-400 text-indigo-950 inline-flex items-center justify-center text-sm font-black">3</span>
+                  <span>點選具體的「${escapeHtml(category)}」（配合${escapeHtml(state.analysisResult.grade)}及校本術語標準）</span>
+                </label>
+                <div class="flex flex-wrap gap-2.5">
+                  ${techChips.map((t) => `
+                    <button type="button" data-action="custom-pick-tech" data-tech="${escapeHtml(t)}" class="min-h-[48px] px-4 rounded-2xl font-extrabold text-[16px] border-2 transition-all active:scale-95 ${
+                      technique === t ? 'bg-indigo-900 text-white border-indigo-900 shadow-xs' : 'bg-white text-slate-700 border-stone-200'
+                    }">${escapeHtml(t)}</button>
+                  `).join('')}
+                </div>
+              </div>
+            ` : ''}
+
+            <!-- 小老師批改回饋 -->
+            ${feedback && feedback.status !== 'correct' ? `
+              <div class="p-4 rounded-2xl border-2 space-y-2 ${
+                feedback.status === 'incorrect' ? 'bg-amber-50 border-amber-400 text-amber-950' : 'bg-rose-50 border-rose-300 text-rose-950'
+              }">
+                <div class="font-black text-base">
+                  ${feedback.status === 'incorrect' ? '👩‍🏫 小老師批改提示：再想一想，這裏有點小誤區喔！' : '⚠️ 請檢查所選內容：'}
+                </div>
+                <p class="text-[16px] font-semibold leading-relaxed">${escapeHtml(feedback.message)}</p>
+                ${feedback.hint ? `<div class="pt-1 text-[15px] text-indigo-950 font-bold">💡 小錦囊：${escapeHtml(feedback.hint)}</div>` : ''}
+              </div>
+            ` : ''}
+
+            <div class="pt-2 flex flex-wrap items-center justify-end gap-3">
+              <button type="button" data-action="close-modal" class="min-h-[52px] px-5 rounded-2xl bg-stone-100 text-slate-700 font-bold text-base">取消</button>
+              <button type="button" data-action="submit-custom-analysis" ${isVerifying ? 'disabled' : ''} class="w-full sm:w-auto min-h-[54px] px-7 rounded-2xl bg-indigo-900 text-white font-black text-lg flex items-center justify-center gap-2 shadow-md active:scale-95 disabled:opacity-60">
+                ${isVerifying ? '<span class="animate-spin">⏳</span><span>小老師正在批改你的分析...</span>' : '<span>✨ 提交給小老師批改</span>'}
+              </button>
+            </div>
+          `;
+        }
+
+        container.innerHTML = `
+          <div class="fixed inset-0 z-50 bg-indigo-950/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+            <div class="relative w-full max-w-3xl bg-white rounded-3xl shadow-2xl border-2 border-amber-200 overflow-hidden my-4">
+              <div class="bg-indigo-950 text-white px-6 py-4 flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                  <span class="px-3 py-1 rounded-xl bg-amber-400 text-indigo-950 font-black text-sm">自主分析挑戰</span>
+                  <h3 class="text-lg sm:text-xl font-extrabold">✨ 我也來找佳句（小老師即時批改）</h3>
+                </div>
+                <button type="button" data-action="close-modal" class="min-h-[44px] min-w-[44px] rounded-xl bg-white/10 text-white font-black">✕</button>
+              </div>
+              <div class="p-5 sm:p-6 space-y-6 max-h-[82vh] overflow-y-auto">${bodyHtml}</div>
+            </div>
+          </div>
+        `;
+
+        const qInput = document.getElementById('custom-quote-input');
+        if (qInput) {
+          qInput.addEventListener('input', (e) => {
+            state.customModal.quote = e.target.value;
+            state.customModal.feedback = null;
+          });
+        }
+        return;
+      }
+
+      // 視窗 C：多項選擇題闖關視窗
+      if (state.activeModal === 'quiz' && state.quizModal) {
+        const qm = state.quizModal;
+        const currentGrade = state.analysisResult?.grade || state.grade;
+        const displayTech = formatTechniqueBySettings(qm.point.category, qm.point.technique, currentGrade, state.settings);
+
+        const optionsHtml = (qm.mcQuestion.options || []).map((optText, idx) => {
+          const letter = ['甲', '乙', '丙', '丁'][idx] || '';
+          const isSelected = qm.selectedIdx === idx;
+          const isAnswer = qm.mcQuestion.correctIndex === idx;
+
+          let btnStyle = 'bg-white border-stone-200 text-slate-800';
+          let badgeStyle = 'bg-stone-100 text-slate-700';
+
+          if (!qm.hasSubmitted) {
+            if (isSelected) {
+              btnStyle = 'bg-indigo-50 border-indigo-700 ring-2 ring-indigo-200 text-indigo-950';
+              badgeStyle = 'bg-indigo-900 text-white';
+            }
+          } else {
+            if (qm.isCorrect && isAnswer) {
+              btnStyle = 'bg-emerald-50 border-emerald-600 ring-2 ring-emerald-200 text-emerald-950';
+              badgeStyle = 'bg-emerald-600 text-white';
+            } else if (!qm.isCorrect && isSelected) {
+              btnStyle = 'bg-rose-50 border-rose-500 ring-2 ring-rose-200 text-rose-950';
+              badgeStyle = 'bg-rose-600 text-white';
+            } else {
+              btnStyle = 'bg-stone-50 border-stone-200 text-slate-500 opacity-75';
+            }
+          }
+
+          const cleanOpt = String(optText).replace(/^([A-D]|[甲乙丙丁])[\.\、\s]+/, '');
+
+          return `
+            <button type="button" data-action="pick-quiz-opt" data-idx="${idx}" ${qm.hasSubmitted ? 'disabled' : ''} class="w-full min-h-[58px] p-4 rounded-2xl border-2 text-left flex items-start gap-3.5 transition-all active:scale-[0.99] ${btnStyle}">
+              <span class="w-8 h-8 rounded-xl font-black text-base flex items-center justify-center shrink-0 mt-0.5 ${badgeStyle}">${letter}</span>
+              <span class="text-[18px] font-bold leading-snug pt-0.5">${escapeHtml(cleanOpt)}</span>
+            </button>
+          `;
+        }).join('');
+
+        container.innerHTML = `
+          <div class="fixed inset-0 z-50 bg-indigo-950/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+            <div class="relative w-full max-w-2xl bg-white rounded-3xl shadow-2xl border-2 border-indigo-100 overflow-hidden my-6">
+              ${qm.hasSubmitted && qm.isCorrect ? renderCelebrationHtml() : ''}
+
+              <div class="bg-indigo-950 text-white px-6 py-4 flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                  <span class="px-3 py-1 rounded-xl bg-amber-400 text-indigo-950 font-black text-sm">小作家闖關挑戰</span>
+                  <h3 class="text-lg sm:text-xl font-extrabold">${escapeHtml(qm.point.category)} ‧ ${escapeHtml(displayTech)}</h3>
+                </div>
+                <button type="button" data-action="close-modal" class="min-h-[44px] min-w-[44px] rounded-xl bg-white/10 text-white font-black">✕</button>
+              </div>
+
+              <div class="p-6 space-y-5 max-h-[80vh] overflow-y-auto">
+                <div class="p-4 rounded-2xl bg-[#FAF8F5] border border-stone-200 space-y-2">
+                  <div class="text-sm font-extrabold text-slate-500">原文佳句參考：</div>
+                  <p class="text-[18px] font-bold text-indigo-950">「${escapeHtml(qm.point.quote)}」</p>
+                  <div class="pt-2 border-t border-stone-200/80 text-[15px] text-amber-900 font-semibold">
+                    💡 <strong>技巧小錦囊：</strong>${escapeHtml(qm.mcQuestion.tip)}
+                  </div>
+                </div>
+
+                ${qm.isRegenerating ? `
+                  <div class="py-12 text-center space-y-3">
+                    <div class="text-4xl animate-spin inline-block">⏳</div>
+                    <p class="text-lg font-extrabold text-indigo-950">小老師正在為你設計一道全新的挑戰題目...</p>
+                    <p class="text-sm text-slate-500">真正掌握技巧，寫作時就能靈活運用！</p>
+                  </div>
+                ` : `
+                  <div>
+                    <span class="inline-block px-3 py-1 rounded-lg bg-indigo-100 text-indigo-900 font-extrabold text-xs mb-2">多項選擇題（請選出最恰當的一個答案）</span>
+                    <h4 class="text-[20px] font-extrabold text-slate-900 leading-relaxed">${escapeHtml(qm.mcQuestion.question)}</h4>
+                  </div>
+
+                  <div class="space-y-3">${optionsHtml}</div>
+
+                  ${!qm.hasSubmitted ? `
+                    <div class="pt-2 flex justify-end">
+                      <button type="button" data-action="submit-quiz-ans" ${qm.selectedIdx === null ? 'disabled' : ''} class="w-full sm:w-auto min-h-[54px] px-8 rounded-2xl bg-indigo-900 text-white font-extrabold text-lg disabled:opacity-40 active:scale-95">
+                        核對答案
+                      </button>
+                    </div>
+                  ` : qm.isCorrect ? `
+                    <div class="p-5 rounded-2xl bg-emerald-50 border-2 border-emerald-400 space-y-4">
+                      <div class="flex items-start gap-3">
+                        <div class="w-10 h-10 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0 text-xl">🎉</div>
+                        <div>
+                          <h5 class="text-lg font-black text-emerald-950">答對了！你已成功掌握這項寫作技巧！</h5>
+                          <p class="text-[16px] text-emerald-900 mt-1 leading-relaxed">
+                            ${escapeHtml(qm.mcQuestion.optionExplanations?.[qm.selectedIdx] || '非常準確！你能夠分辨並靈活運用這個手法。')}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div class="p-4 rounded-2xl bg-white border border-emerald-200 space-y-2">
+                        <label class="block text-sm font-extrabold text-indigo-950">✍️ 小練筆：試試用這個技巧自己造一句（選填，可一併存入素材庫）</label>
+                        <textarea id="quiz-student-sentence" rows="2" placeholder="在這裏寫下你的造句，日後作文時可隨時翻看..." class="w-full p-3 rounded-xl bg-[#FAF8F5] border border-stone-300 text-[17px] text-slate-900 focus:outline-none focus:border-indigo-600">${escapeHtml(qm.studentSentence)}</textarea>
+                      </div>
+
+                      <button type="button" data-action="save-to-bank" ${qm.isSaving ? 'disabled' : ''} class="w-full min-h-[56px] px-6 rounded-2xl bg-emerald-600 text-white font-black text-lg flex items-center justify-center gap-2 shadow-md active:scale-95">
+                        📥 立即存入我的素材庫${state.studentProfile ? `（${escapeHtml(state.studentProfile.className)}班 ${escapeHtml(state.studentProfile.studentNo)}號）` : ''}
+                      </button>
+                    </div>
+                  ` : `
+                    <div class="p-5 rounded-2xl bg-amber-50 border-2 border-amber-400 space-y-4">
+                      <div class="flex items-start gap-3">
+                        <div class="w-10 h-10 rounded-full bg-amber-500 text-white flex items-center justify-center shrink-0 text-xl">💪</div>
+                        <div>
+                          <h5 class="text-lg font-black text-amber-950">差一點點！別灰心，看看小老師的提示：</h5>
+                          <p class="text-[16px] text-slate-800 mt-1.5 leading-relaxed">
+                            ${escapeHtml(qm.mcQuestion.optionExplanations?.[qm.selectedIdx] || '這個選項運用的手法有所不同，再仔細對照一下「技巧小錦囊」吧！')}
+                          </p>
+                        </div>
+                      </div>
+                      ${qm.quizError ? `<p class="text-sm font-bold text-rose-700">${escapeHtml(qm.quizError)}</p>` : ''}
+                      <button type="button" data-action="regenerate-quiz" class="w-full min-h-[56px] px-6 rounded-2xl bg-indigo-900 text-white font-extrabold text-lg flex items-center justify-center gap-2.5 shadow-md active:scale-95">
+                        🔄 再挑戰一題新題目（答對方可收入素材庫）
+                      </button>
+                    </div>
+                  `}
+                `}
+              </div>
+            </div>
+          </div>
+        `;
+
+        const sentTa = document.getElementById('quiz-student-sentence');
+        if (sentTa) {
+          sentTa.addEventListener('input', (e) => {
+            if (state.quizModal) state.quizModal.studentSentence = e.target.value;
+          });
+        }
+        return;
+      }
+
+      // 視窗 D：教師「校本術語設定」及「Google 協作平台安裝指引」
+      if (state.activeModal === 'settings') {
+        const s = state.settings;
+        const isTerms = state.settingsTab === 'terms';
+
+        container.innerHTML = `
+          <div class="fixed inset-0 z-50 bg-indigo-950/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+            <div class="w-full max-w-2xl bg-white rounded-3xl shadow-2xl border border-stone-200 overflow-hidden my-6">
+              <div class="bg-indigo-950 text-white px-6 py-4 flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                  <span class="text-xl">⚙️</span>
+                  <h3 class="text-xl font-extrabold">教師校本設定及 Google 協作平台部署</h3>
+                </div>
+                <button type="button" data-action="close-modal" class="min-h-[44px] min-w-[44px] rounded-xl bg-white/10 text-white font-black">✕</button>
+              </div>
+
+              <!-- 分頁切換 -->
+              <div class="px-6 pt-4 bg-stone-50 border-b border-stone-200 flex gap-2">
+                <button type="button" data-action="switch-settings-tab" data-tab="terms" class="min-h-[46px] px-4 rounded-t-2xl font-extrabold text-sm sm:text-base border-t-2 border-x-2 ${
+                  isTerms ? 'bg-white text-indigo-950 border-stone-200' : 'bg-stone-100 text-slate-600 border-transparent'
+                }">🏫 校本術語設定</button>
+                <button type="button" data-action="switch-settings-tab" data-tab="googlesites" class="min-h-[46px] px-4 rounded-t-2xl font-extrabold text-sm sm:text-base border-t-2 border-x-2 ${
+                  !isTerms ? 'bg-white text-indigo-950 border-stone-200' : 'bg-stone-100 text-slate-600 border-transparent'
+                }">🌐 放上 Google 協作平台教學</button>
+              </div>
+
+              <div class="p-6 space-y-5 max-h-[75vh] overflow-y-auto">
+                ${isTerms ? `
+                  <p class="text-sm text-slate-600 leading-relaxed">
+                    香港不同小學對部分中文寫作手法有校本命名習慣。在此切換後，小老師分析、選擇題及素材庫顯示均會自動配合校本用語：
+                  </p>
+
+                  <div class="space-y-2">
+                    <label class="block text-base font-extrabold text-indigo-950">1. 說明方法命名習慣</label>
+                    <div class="grid grid-cols-1 gap-2.5">
+                      <button type="button" data-action="set-school-opt" data-key="expositoryStyle" data-val="xx說明" class="min-h-[52px] p-3.5 rounded-2xl border-2 text-left font-bold text-sm ${
+                        s.expositoryStyle === 'xx說明' ? 'bg-indigo-50 border-indigo-700 text-indigo-950' : 'bg-stone-50 border-stone-200 text-slate-700'
+                      }">
+                        <div class="font-extrabold text-base">「某某說明」式（香港主流教科書常用）</div>
+                        <div class="text-xs text-slate-600 mt-0.5">舉例說明、數字說明、比較說明、比喻說明、分類說明、定義說明</div>
+                      </button>
+                      <button type="button" data-action="set-school-opt" data-key="expositoryStyle" data-val="三字式" class="min-h-[52px] p-3.5 rounded-2xl border-2 text-left font-bold text-sm ${
+                        s.expositoryStyle === '三字式' ? 'bg-indigo-50 border-indigo-700 text-indigo-950' : 'bg-stone-50 border-stone-200 text-slate-700'
+                      }">
+                        <div class="font-extrabold text-base">「三字式」命名</div>
+                        <div class="text-xs text-slate-600 mt-0.5">舉例子、列數字、作比較、打比方、分類別、下定義</div>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="space-y-2">
+                    <label class="block text-base font-extrabold text-indigo-950">2. 人物動作描寫命名</label>
+                    <div class="grid grid-cols-2 gap-3">
+                      ${['行動描寫', '動作描寫'].map((opt) => `
+                        <button type="button" data-action="set-school-opt" data-key="actionStyle" data-val="${opt}" class="min-h-[50px] px-4 rounded-2xl border-2 font-extrabold text-base ${
+                          s.actionStyle === opt ? 'bg-indigo-50 border-indigo-700 text-indigo-950' : 'bg-stone-50 border-stone-200 text-slate-700'
+                        }">${opt}</button>
+                      `).join('')}
+                    </div>
+                  </div>
+
+                  <div class="space-y-2">
+                    <label class="block text-base font-extrabold text-indigo-950">3. 人物「神態描寫」處理方式</label>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <button type="button" data-action="set-school-opt" data-key="demeanorStyle" data-val="獨立神態" class="min-h-[52px] px-4 py-2.5 rounded-2xl border-2 font-extrabold text-sm ${
+                        s.demeanorStyle === '獨立神態' ? 'bg-indigo-50 border-indigo-700 text-indigo-950' : 'bg-stone-50 border-stone-200 text-slate-700'
+                      }">獨立列出「神態描寫」</button>
+                      <button type="button" data-action="set-school-opt" data-key="demeanorStyle" data-val="歸入外貌" class="min-h-[52px] px-4 py-2.5 rounded-2xl border-2 font-extrabold text-sm ${
+                        s.demeanorStyle === '歸入外貌' ? 'bg-indigo-50 border-indigo-700 text-indigo-950' : 'bg-stone-50 border-stone-200 text-slate-700'
+                      }">歸入「外貌描寫」（人物四描）</button>
+                    </div>
+                  </div>
+
+                  <div class="space-y-2">
+                    <label class="block text-base font-extrabold text-indigo-950">4. 比喻修辭細分原則</label>
+                    <div class="grid grid-cols-1 gap-2.5">
+                      <button type="button" data-action="set-school-opt" data-key="metaphorStyle" data-val="按年級細分" class="min-h-[52px] p-3.5 rounded-2xl border-2 text-left font-bold text-sm ${
+                        s.metaphorStyle === '按年級細分' ? 'bg-indigo-50 border-indigo-700 text-indigo-950' : 'bg-stone-50 border-stone-200 text-slate-700'
+                      }">小三至小四統稱「比喻」；小五至小六細分「明喻／暗喻／借喻」</button>
+                      <button type="button" data-action="set-school-opt" data-key="metaphorStyle" data-val="全細分" class="min-h-[52px] p-3.5 rounded-2xl border-2 text-left font-bold text-sm ${
+                        s.metaphorStyle === '全細分' ? 'bg-indigo-50 border-indigo-700 text-indigo-950' : 'bg-stone-50 border-stone-200 text-slate-700'
+                      }">所有年級均細分「明喻／暗喻／借喻」</button>
+                    </div>
+                  </div>
+                ` : `
+                  <!-- Google 協作平台安裝與使用指南 -->
+                  <div class="space-y-4">
+                    <div class="p-4 rounded-2xl bg-indigo-50 border border-indigo-200 space-y-2">
+                      <h4 class="text-base font-black text-indigo-950">🌐 如何將此應用程式放入學校的 Google 協作平台？</h4>
+                      <ol class="list-decimal list-inside text-sm text-slate-700 space-y-2 leading-relaxed font-medium">
+                        <li>打開你的 <strong>Google 協作平台（Google Sites）</strong> 編輯畫面。</li>
+                        <li>在右側選單點擊<strong>「頁面」➔「＋」➔「整頁內嵌」</strong>（推薦使用整頁內嵌，讓學生在平板電腦上有最寬闊的閱讀空間）；或在頁面中點選<strong>「插入」➔「內嵌」</strong>。</li>
+                        <li>選擇<strong>「內嵌程式碼」</strong>，把本檔案的完整網頁程式碼貼上（或選擇「依網址」貼上已發佈的網址），按「下一步」及「插入」，最後按右上角<strong>「發佈」</strong>即可！</li>
+                      </ol>
+                    </div>
+
+                    <div class="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-2">
+                      <h4 class="text-base font-black text-emerald-950">🎒 學生如何在協作平台上存取以前的素材庫？</h4>
+                      <ul class="list-disc list-inside text-sm text-emerald-900 space-y-1.5 leading-relaxed font-medium">
+                        <li><strong>方法一（班別學號雲端同步）</strong>：學生點擊右上角<strong>「🔑 學生登入」</strong>，點選班別、輸入學號及自訂 4 位數字小暗號，下次在任何一部學校平板登入即可取回所有素材卡。</li>
+                        <li><strong>方法二（下載／載入備份檔）</strong>：學生亦可在「我的素材庫」按<strong>「💾 下載備份檔」</strong>存入個人 Google 雲端硬碟或平板「檔案」，下次按<strong>「📂 載入以前備份檔」</strong>即可一秒還原。</li>
+                      </ul>
+                    </div>
+                  </div>
+                `}
+
+                <div class="pt-2 flex justify-end">
+                  <button type="button" data-action="close-modal" class="min-h-[50px] px-8 rounded-2xl bg-indigo-900 text-white font-extrabold text-base active:scale-95">
+                    完成
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+    };
+
+    // 切換主分頁顯示與渲染
+    const renderAll = () => {
+      renderHeader();
+      renderGlobalBanner();
+
+      const tabInput = document.getElementById('tab-input');
+      const tabAnalyze = document.getElementById('tab-analyze');
+      const tabBank = document.getElementById('tab-bank');
+
+      tabInput.classList.toggle('hidden', state.activeTab !== 'input');
+      tabAnalyze.classList.toggle('hidden', state.activeTab !== 'analyze');
+      tabBank.classList.toggle('hidden', state.activeTab !== 'bank');
+
+      if (state.activeTab === 'input') renderInputTab();
+      if (state.activeTab === 'analyze') renderAnalyzeTab();
+      if (state.activeTab === 'bank') renderBankTab();
+      renderModal();
+    };
+
+    // ==========================================
+    // 14. 全域事件代理 (統一支援滑鼠點擊與 iPad 觸控)
+    // ==========================================
+    document.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-action]');
+      if (!btn) return;
+
+      const action = btn.getAttribute('data-action');
+
+      switch (action) {
+        case 'switch-tab': {
+          const targetTab = btn.getAttribute('data-tab');
+          if (targetTab === 'analyze' && !state.analysisResult) {
+            state.activeTab = 'input';
+            state.globalBanner = {
+              type: 'error',
+              text: '請先輸入或拍攝一篇中文佳作，然後按「分析佳作優點」！'
+            };
+          } else {
+            state.activeTab = targetTab;
+          }
+          renderAll();
+          break;
+        }
+
+        case 'close-banner':
+          state.globalBanner = null;
+          renderGlobalBanner();
+          break;
+
+        case 'select-grade':
+          state.grade = btn.getAttribute('data-grade');
+          renderInputTab();
+          break;
+
+        case 'select-genre':
+          state.selectedGenre = btn.getAttribute('data-genre');
+          renderInputTab();
+          break;
+
+        case 'trigger-camera':
+          document.getElementById('camera-file-input')?.click();
+          break;
+
+        case 'trigger-album':
+          document.getElementById('album-file-input')?.click();
+          break;
+
+        case 'clear-photos':
+          state.uploadedPhotos = [];
+          state.ocrStatusMsg = '';
+          state.ocrReplacedPrevious = false;
+          renderInputTab();
+          break;
+
+        case 'dismiss-ocr-msg':
+          state.ocrStatusMsg = '';
+          renderInputTab();
+          break;
+
+        case 'clear-essay':
+          state.essayTitle = '';
+          state.essayContent = '';
+          state.uploadedPhotos = [];
+          state.ocrStatusMsg = '';
+          state.ocrReplacedPrevious = false;
+          renderInputTab();
+          break;
+
+        case 'analyze-essay':
+          handleAnalyzeEssay();
+          break;
+
+        case 'filter-analysis-cat':
+          state.categoryFilter = btn.getAttribute('data-cat');
+          renderAnalyzeTab();
+          break;
+
+        case 'focus-point': {
+          const pid = btn.getAttribute('data-point-id');
+          state.activePointId = pid;
+          renderAnalyzeTab();
+          const cardEl = document.getElementById(`card-${pid}`);
+          if (cardEl) cardEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          break;
+        }
+
+        case 'select-card': {
+          const pid = btn.getAttribute('data-point-id');
+          if (state.activePointId !== pid) {
+            state.activePointId = pid;
+            renderAnalyzeTab();
+          }
+          break;
+        }
+
+        case 'open-quiz': {
+          e.stopPropagation();
+          const pid = btn.getAttribute('data-point-id');
+          const pt = state.analysisResult?.points.find((p) => p.id === pid);
+          if (pt) openQuizModal(pt);
+          break;
+        }
+
+        case 'pick-quiz-opt': {
+          const idx = Number(btn.getAttribute('data-idx'));
+          if (state.quizModal && !state.quizModal.hasSubmitted) {
+            state.quizModal.selectedIdx = idx;
+            renderModal();
+          }
+          break;
+        }
+
+        case 'submit-quiz-ans': {
+          if (state.quizModal && state.quizModal.selectedIdx !== null) {
+            state.quizModal.hasSubmitted = true;
+            state.quizModal.isCorrect = state.quizModal.selectedIdx === state.quizModal.mcQuestion.correctIndex;
+            renderModal();
+          }
+          break;
+        }
+
+        case 'regenerate-quiz':
+          regenerateQuizQuestion();
+          break;
+
+        case 'save-to-bank':
+          savePointToMaterialBank();
+          break;
+
+        case 'open-custom-analysis':
+          openCustomAnalysisModal();
+          break;
+
+        case 'custom-clear-quote':
+          state.customModal.quote = '';
+          state.customModal.feedback = null;
+          renderModal();
+          break;
+
+        case 'custom-tap-clause': {
+          const clause = btn.getAttribute('data-clause') || '';
+          const cur = state.customModal.quote;
+          state.customModal.feedback = null;
+
+          if (!cur) {
+            state.customModal.quote = clause;
+          } else if (cur === clause) {
+            state.customModal.quote = '';
+          } else if (state.analysisResult?.content.includes(`${cur}${clause}`)) {
+            state.customModal.quote = `${cur}${clause}`;
+          } else if (state.analysisResult?.content.includes(`${cur} ${clause}`)) {
+            state.customModal.quote = `${cur} ${clause}`;
+          } else {
+            state.customModal.quote = clause;
+          }
+          renderModal();
+          break;
+        }
+
+        case 'custom-pick-cat': {
+          const cat = btn.getAttribute('data-cat');
+          state.customModal.category = cat;
+          const chips = getTechniqueChipsByCategory(cat, state.analysisResult?.grade || state.grade, state.settings);
+          state.customModal.technique = chips[0] || '';
+          state.customModal.feedback = null;
+          renderModal();
+          break;
+        }
+
+        case 'custom-pick-tech':
+          state.customModal.technique = btn.getAttribute('data-tech');
+          state.customModal.feedback = null;
+          renderModal();
+          break;
+
+        case 'submit-custom-analysis':
+          verifyCustomAnalysis();
+          break;
+
+        case 'custom-go-quiz': {
+          const created = state.customModal.feedback?.createdPoint;
+          if (created) openQuizModal(created);
+          break;
+        }
+
+        case 'open-student-login':
+          state.loginForm.feedbackMsg = '';
+          if (state.studentProfile) {
+            state.loginForm.gradeNum = state.studentProfile.className.slice(0, 1) || '4';
+            state.loginForm.classLetter = state.studentProfile.className.slice(1) || 'A';
+            state.loginForm.studentNo = state.studentProfile.studentNo;
+            state.loginForm.studentName = state.studentProfile.displayName || '';
+            state.loginForm.pin = '';
+          }
+          state.activeModal = 'studentLogin';
+          renderModal();
+          break;
+
+        case 'login-pick-grade':
+          state.loginForm.gradeNum = btn.getAttribute('data-val');
+          renderModal();
+          break;
+
+        case 'login-pick-class':
+          state.loginForm.classLetter = btn.getAttribute('data-val');
+          renderModal();
+          break;
+
+        case 'submit-student-login':
+          handleStudentLoginSubmit();
+          break;
+
+        case 'student-logout':
+          state.studentProfile = null;
+          state.activeModal = null;
+          state.globalBanner = {
+            type: 'info',
+            text: '已登出學生帳戶，目前切換回本機訪客模式。'
+          };
+          renderAll();
+          break;
+
+        case 'export-backup':
+          handleExportBackupFile();
+          break;
+
+        case 'trigger-import-backup':
+          document.getElementById('backup-file-input')?.click();
+          break;
+
+        case 'filter-bank-genre':
+          state.bankGenreFilter = btn.getAttribute('data-genre');
+          renderBankTab();
+          break;
+
+        case 'filter-bank-cat':
+          state.bankCategoryFilter = btn.getAttribute('data-cat');
+          renderBankTab();
+          break;
+
+        case 'print-bank':
+          window.print();
+          break;
+
+        case 'start-edit-note': {
+          const itemId = btn.getAttribute('data-item-id');
+          const item = getActiveMaterialBank().find((m) => m.id === itemId);
+          state.editingNoteId = itemId;
+          state.editingNoteText = item?.studentSentence || '';
+          renderBankTab();
+          break;
+        }
+
+        case 'cancel-edit-note':
+          state.editingNoteId = null;
+          state.editingNoteText = '';
+          renderBankTab();
+          break;
+
+        case 'save-edit-note': {
+          const itemId = btn.getAttribute('data-item-id');
+          updateMaterialNote(itemId, state.editingNoteText);
+          break;
+        }
+
+        case 'ask-delete-item':
+          state.deleteConfirmId = btn.getAttribute('data-item-id');
+          renderBankTab();
+          break;
+
+        case 'cancel-delete-item':
+          state.deleteConfirmId = null;
+          renderBankTab();
+          break;
+
+        case 'confirm-delete-item':
+          deleteMaterialCard(btn.getAttribute('data-item-id'));
+          break;
+
+        case 'open-settings':
+          state.activeModal = 'settings';
+          renderModal();
+          break;
+
+        case 'switch-settings-tab':
+          state.settingsTab = btn.getAttribute('data-tab');
+          renderModal();
+          break;
+
+        case 'set-school-opt': {
+          const k = btn.getAttribute('data-key');
+          const v = btn.getAttribute('data-val');
+          updateSchoolSettings({ [k]: v });
+          break;
+        }
+
+        case 'close-modal':
+          state.activeModal = null;
+          renderModal();
+          break;
+      }
+    });
+
+    // 綁定隱藏檔案上傳事件
+    document.getElementById('camera-file-input')?.addEventListener('change', handlePhotoSelect);
+    document.getElementById('album-file-input')?.addEventListener('change', handlePhotoSelect);
+    document.getElementById('backup-file-input')?.addEventListener('change', handleImportBackupFile);
+
+    // 啟動應用程式
+    window.onload = () => {
+      renderAll();
+      initCloudSync();
+    };
+  </script>
+</body>
+</html>
