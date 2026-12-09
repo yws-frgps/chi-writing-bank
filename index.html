@@ -906,9 +906,9 @@
       } catch (err) {
         console.error('相片辨識錯誤:', err);
         state.ocrStatusMsg = '';
-        state.globalBanner = {
+state.globalBanner = {
           type: 'error',
-          text: '相片文字辨識未能完成，請確保相片清晰光亮，或直接輸入文字再試。'
+          text: `辨識失敗原因：${err.message}`
         };
       } finally {
         state.isOcrLoading = false;
