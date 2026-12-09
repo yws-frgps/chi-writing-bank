@@ -420,13 +420,14 @@
             body: JSON.stringify(payload)
           });
 
-          if (!response.ok) {
+if (!response.ok) {
+            const errData = await response.json().catch(() => ({}));
             if ((response.status === 429 || response.status >= 500) && attempt < maxRetries) {
               await new Promise((r) => setTimeout(r, delay));
               delay *= 2;
               continue;
             }
-            throw new Error(`伺服器回應錯誤 (${response.status})`);
+            throw new Error(errData.error || `伺服器回應錯誤 (${response.status})`);
           }
 
           const result = await response.json();
