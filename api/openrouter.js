@@ -63,13 +63,8 @@ export default async function handler(req, res) {
         'X-Title': 'HK Chinese Writing Bank',
         'Content-Type': 'application/json'
       },
-body: JSON.stringify({
-        models: [
-          'qwen/qwen2.5-vl-32b-instruct:free',
-          'qwen/qwen2.5-vl-72b-instruct:free',
-          'meta-llama/llama-4-scout:free',
-          'meta-llama/llama-4-maverick:free'
-        ],
+      body: JSON.stringify({
+        model: 'openrouter/free',
         messages,
         temperature: 0.3
       })
@@ -77,8 +72,13 @@ body: JSON.stringify({
 
     const rawText = await response.text();
     if (!response.ok) {
+      let cleanErr = rawText;
+      try {
+        const parsedErr = JSON.parse(rawText);
+        cleanErr = parsedErr?.error?.message || JSON.stringify(parsedErr);
+      } catch (e) {}
       return res.status(response.status).json({
-        error: `OpenRouter 錯誤 (${response.status}): ${rawText.slice(0, 200)}`
+        error: `(${response.status}) ${cleanErr}`
       });
     }
 
