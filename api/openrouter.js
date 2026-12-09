@@ -63,12 +63,12 @@ export default async function handler(req, res) {
         'X-Title': 'HK Chinese Writing Bank',
         'Content-Type': 'application/json'
       },
-      body: JSON.stringify({
+body: JSON.stringify({
         models: [
-          'google/gemma-3-27b-it:free',
-          'google/gemma-3-12b-it:free',
           'qwen/qwen2.5-vl-32b-instruct:free',
-          'meta-llama/llama-4-scout:free'
+          'qwen/qwen2.5-vl-72b-instruct:free',
+          'meta-llama/llama-4-scout:free',
+          'meta-llama/llama-4-maverick:free'
         ],
         messages,
         temperature: 0.3
