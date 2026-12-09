@@ -111,7 +111,7 @@ export default async function handler(req, res) {
     let replyText = '';
 
     for (const modelId of candidateModels) {
-      const response = await fetch('[https://openrouter.ai/api/v1/chat/completions](https://openrouter.ai/api/v1/chat/completions)', {
+    const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${apiKey}`,
