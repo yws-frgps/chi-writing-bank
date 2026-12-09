@@ -67,7 +67,7 @@ export default async function handler(req, res) {
         : userContentArray
     });
 
-    const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
       method: 'POST',
       headers: {
         'Authorization': `Bearer ${apiKey}`,
@@ -75,7 +75,7 @@ export default async function handler(req, res) {
         'X-Title': 'HK Primary Chinese Writing Bank',
         'Content-Type': 'application/json'
       },
-body: JSON.stringify({
+      body: JSON.stringify({
         model: 'openrouter/free',
         messages,
         temperature: 0.3
@@ -84,10 +84,8 @@ body: JSON.stringify({
 
     if (!response.ok) {
       const errDetail = await response.text();
-      console.error('OpenRouter API 錯誤:', response.status, errDetail);
       return res.status(response.status).json({
-        error: `OpenRouter 回應錯誤 (${response.status})`,
-        detail: errDetail
+        error: `OpenRouter 錯誤 (${response.status}): ${errDetail}`
       });
     }
 
