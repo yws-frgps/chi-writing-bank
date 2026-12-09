@@ -75,8 +75,8 @@ export default async function handler(req, res) {
         'X-Title': 'HK Primary Chinese Writing Bank',
         'Content-Type': 'application/json'
       },
-      body: JSON.stringify({
-        model: 'google/gemma-4-26b-a4b-it:free',
+body: JSON.stringify({
+        model: 'openrouter/free',
         messages,
         temperature: 0.3
       })
