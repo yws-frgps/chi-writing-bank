@@ -1,4 +1,5 @@
 {
+  "regions": ["iad1"],
   "functions": {
     "api/openrouter.js": {
       "maxDuration": 60
